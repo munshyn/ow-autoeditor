@@ -17,6 +17,7 @@ makes the thumbnails and uploads to YouTube. Everything runs on your own PC.
 ![FastAPI](https://img.shields.io/badge/FastAPI-local%20API-009688?logo=fastapi&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-WAL-003B57?logo=sqlite&logoColor=white)
 ![Tests](https://img.shields.io/badge/tests-275%20passing-brightgreen)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 
 </div>
 
@@ -186,6 +187,10 @@ python -m venv .venv
 | `owae/web/` | FastAPI server and the single-page UI |
 | `tests/` | pytest suite, with real HUD screenshots as fixtures |
 | `docs/` | Design notes, plans and the QA report |
+
+## License
+
+[MIT](LICENSE): free to use, change and share, with the copyright notice kept.
 
 ---
 
