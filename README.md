@@ -1,0 +1,194 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="96" alt="OW AutoEditor icon">
+
+# OW AutoEditor
+
+**Turns raw Overwatch 2 recordings into YouTube Shorts and full-match videos, automatically.**
+
+It reads the game's HUD to find your kills, cuts them into vertical Shorts, writes the titles,
+makes the thumbnails and uploads to YouTube. Everything runs on your own PC.
+
+[![Download](https://img.shields.io/badge/Download-Windows%20.exe-2ea44f?style=for-the-badge&logo=windows)](../../releases/latest)
+
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white)
+![OpenCV](https://img.shields.io/badge/OpenCV-computer%20vision-5C3EE8?logo=opencv&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-local%20API-009688?logo=fastapi&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-WAL-003B57?logo=sqlite&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-275%20passing-brightgreen)
+
+</div>
+
+<!-- Screenshots: add images to docs/images/ and show them here, e.g.
+<img src="docs/images/clips.png" width="49%"> <img src="docs/images/review.png" width="49%"> -->
+
+---
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Download and run](#download-and-run)
+- [How it works](#how-it-works)
+- [Architecture](#architecture)
+- [Run from source](#run-from-source)
+- [Configuration](#configuration)
+- [Project layout](#project-layout)
+
+## What it does
+
+| | |
+|---|---|
+| 🎯 **Finds your plays** | Reads the kill feed frame by frame. Your name on the left of an entry is a kill, on the right a death. Also spots Widowmaker grapples from the ability icon. |
+| 🦸 **Knows your hero** | Recognises the hero from the weapon icon in the ammo panel, so skins don't confuse it. |
+| ✂️ **Makes Shorts** | Packs multi-kills (and, for Widowmaker, every kill) into vertical 1080×1920 Shorts of up to 30 s, one hero each, with the kill feed, gameplay and HUD stacked. |
+| 🎬 **Edits full matches** | Cuts a whole match down to the parts where you're playing, opens with your best multi-kill, adds YouTube chapters, and lets you fine-tune the cuts. |
+| 🖼️ **Makes thumbnails** | A game frame, your hero art with the background removed, and a chat line read from the match with Windows OCR. |
+| ✍️ **Writes titles** | Title, description and tags from what actually happened ("CLEAN 4K", "Widowmaker 3k"). Free templates by default, optionally Claude. |
+| ✅ **Review, then upload** | Nothing goes out until you approve it. Approved videos upload to your channel. |
+| 🎮 **Stays out of your way** | Pauses analysis while Overwatch is running and works at low priority, so it never costs you frames. |
+
+## Download and run
+
+1. Download **`OW-AutoEditor-v1.0.0-win64.zip`** from the [latest release](../../releases/latest) and unzip it anywhere.
+2. Double-click **`OW AutoEditor.exe`**. No install and no Python needed.
+3. Open **Settings → Folders** and add the folder your recordings go to (NVIDIA saves to `C:\Users\<you>\Videos\Overwatch 2` by default).
+4. [Use your own name](#use-your-own-name). The app finds *your* kills by matching your name in the kill feed.
+5. Press **Start** in the sidebar. Analysed recordings appear on the **Clips** page. Tick some and press **Make Shorts**.
+
+> [!NOTE]
+> Keep the unzipped folder together: the `.exe` reads `config.yaml`, `assets\` and `_internal\` from next to itself, and keeps its database in `data\`.
+> Hero art for thumbnails needs a one-time ~180 MB download of the background-removal model.
+
+### Use your own name
+
+Kills are matched against a picture of your name as it appears in the kill feed.
+
+1. Take a 1080p screenshot (or pause a recording) where you get a kill.
+2. Crop **just your name** from the kill feed entry, tightly, in any image editor.
+3. Save it over `assets\name_template_2026.png` (the 2026 kill feed). `assets\name_template.png` is the older feed style.
+4. Put your in-game name in `player_name` in `config.yaml`, so your own chat lines are recognised.
+
+### Connect YouTube (optional)
+
+<details>
+<summary>Set up uploads with your own Google project</summary>
+
+1. In [Google Cloud Console](https://console.cloud.google.com), create a project.
+2. **APIs & Services → Library**: enable **YouTube Data API v3**.
+3. **OAuth consent screen**: choose External and add yourself under **Test users**.
+4. **Credentials → Create credentials → OAuth client ID → Desktop app**. Download the JSON and save it as `secrets\client_secret.json` next to the `.exe`.
+5. In the app, press **Connect YouTube** and sign in with the account that owns your channel.
+
+Videos uploaded through a new, unaudited Google project stay **private** until the project passes Google's free API audit; until then, switch them to Public in YouTube Studio. The default quota allows about 6 uploads a day.
+
+`secrets\` holds your Google sign-in. Never share or commit it.
+</details>
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[New recording] --> B[Watcher<br/>waits until the file is complete]
+    B --> C[Analyzer<br/>kill feed, grapples, HUD]
+    C --> D[Hero + map + chat<br/>templates and Windows OCR]
+    D --> E[(SQLite)]
+    E --> F[Planner<br/>highlights, Shorts, cuts]
+    F --> G[Renderer<br/>ffmpeg]
+    G --> H[Titles + thumbnail]
+    H --> I{You review}
+    I -->|approve| J[YouTube upload]
+```
+
+1. **Watch.** New files in your recordings folders are queued once they've stopped growing.
+2. **Analyse.** About 10 frames a second are read from the kill feed, the ability bar and the HUD, using OpenCV template matching. Frame decoding runs on its own thread.
+3. **Score.** Kills close together become a highlight, scored by kill count, speed and grapples.
+4. **Plan.** Highlights are packed into Shorts of up to 30 s with one hero each. For full matches, the cut list keeps the stretches where your HUD is on screen and protects every kill.
+5. **Render.** ffmpeg builds the video, with a hardware encoder when available and loudness levelled.
+6. **Review and upload.** You approve, edit the title or pick a thumbnail, then it goes to YouTube.
+
+## Architecture
+
+A **local-first desktop app built as a modular monolith**: a Python backend serves a single-page web UI inside a native window, and a background job pipeline does the heavy work.
+
+```mermaid
+flowchart TB
+    UI["Native window (pywebview)<br/>single-page UI, vanilla JS"] -- "HTTP, 127.0.0.1 only" --> API["FastAPI server<br/>REST API + same-origin guard"]
+    API --> P["Pipeline<br/>job queue + worker threads"]
+    P --> V["Perception<br/>analyzer · heroes · ocr"]
+    P --> L["Decisions (pure logic)<br/>highlights · shortplan · cutlist · longform"]
+    P --> O["Output<br/>renderer · thumbs · titles"]
+    P --> Y["youtube"]
+    P --> DB[("SQLite (WAL)<br/>+ video folders")]
+    W["Folder watcher"] --> P
+```
+
+**Design decisions**
+
+- **Rule-based computer vision, not machine learning.** The HUD is always in the same place, so template matching is fast, needs no training data and is easy to debug.
+- **Pure logic kept apart from side effects.** The planning modules never touch files or the database, which makes them simple and fast to test.
+- **SQLite as the store.** No server to install, safe if the app crashes mid-write, and atomic status updates (a video can't be approved or uploaded twice).
+- **Built to share the PC with the game.** Analysis pauses while `Overwatch.exe` runs and the process drops to below-normal priority.
+- **Fails soft.** No OCR, no hero art or no Claude key just means simpler output, never a crash.
+- **Safety.** The local API rejects requests from other websites, deletes go to the Recycle Bin, and files still used by another video can't be removed.
+
+## Run from source
+
+Requires Windows 10/11 and Python 3.10.
+
+```powershell
+git clone <this repo>
+cd ow-autoeditor
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt -r requirements-dev.txt
+.venv\Scripts\python run.py
+```
+
+| Command | What it does |
+|---|---|
+| `.venv\Scripts\python run.py` | Open the app |
+| `.venv\Scripts\python run.py --no-window` | Run without a window; open http://127.0.0.1:8765 in a browser |
+| `.venv\Scripts\python run.py scan` | Analyse every new recording, then exit |
+| `.venv\Scripts\python run.py process "<file.mp4>"` | Analyse one recording now |
+| `.venv\Scripts\python run.py heroes` | Re-check which hero every recording was played on |
+| `.venv\Scripts\python -m pytest -q` | Run the tests |
+| `.venv\Scripts\python build_exe.py` | Build `dist\OW AutoEditor\OW AutoEditor.exe` with PyInstaller |
+
+## Configuration
+
+`config.yaml` holds the defaults. Anything you change in the app's **Settings** page is saved to `data\settings.json` and overrides it.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `highlights.multikill_min` | `2` | Kills needed for a multi-kill |
+| `highlights.multikill_gap_s` | `6.0` | Max seconds between kills in one streak |
+| `highlights.min_clip_s` | `7.0` | Shortest highlight (a single Widowmaker pick is stretched to this) |
+| `short.max_seconds` | `30` | Longest Short |
+| `short.encoder` | `hevc_nvenc` | Falls back to `h264_nvenc`, then `libx264` |
+| `titles.provider` | `templates` | `claude` uses the Claude API (needs `ANTHROPIC_API_KEY`) |
+| `youtube.privacy` | `public` | `public`, `unlisted` or `private` |
+
+## Project layout
+
+| Path | What |
+|---|---|
+| `owae/analyzer.py` | Reads the HUD: kills, deaths, grapples, HUD on/off |
+| `owae/heroes.py` | Hero recognition from the ability bar |
+| `owae/ocr.py` | Windows OCR for chat lines and map names |
+| `owae/highlights.py` | Turns kills into scored highlights |
+| `owae/shortplan.py` | Packs highlights into Shorts |
+| `owae/cutlist.py`, `owae/longform.py` | What a full-match video keeps, and its chapters |
+| `owae/renderer.py` | ffmpeg rendering |
+| `owae/thumbs.py`, `owae/art.py` | Thumbnails and hero cut-outs |
+| `owae/titles.py` | Titles, descriptions and tags |
+| `owae/pipeline.py` | Job queue, workers and video stages |
+| `owae/db.py` | SQLite storage |
+| `owae/web/` | FastAPI server and the single-page UI |
+| `tests/` | pytest suite, with real HUD screenshots as fixtures |
+| `docs/` | Design notes, plans and the QA report |
+
+---
+
+<div align="center">
+<sub>A personal project. Not affiliated with or endorsed by Blizzard Entertainment. Overwatch is a trademark of Blizzard Entertainment, Inc.</sub>
+</div>

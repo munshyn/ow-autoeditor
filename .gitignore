@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Build output (the .exe is published as a GitHub Release, not committed)
+build/
+dist/
+release/
+build_log.txt
+
+# Personal: database, settings, made videos, YouTube login
+data/
+videos/
+secrets/
+*.db
+
+# Local tools and scratch work
+.claude/
+.superpowers/
+_prototype/
