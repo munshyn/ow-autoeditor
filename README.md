@@ -51,7 +51,7 @@ makes the thumbnails and uploads to YouTube. Everything runs on your own PC.
 
 ## Download and run
 
-1. Download **`OW-AutoEditor-v1.0.0-win64.zip`** from the [latest release](../../releases/latest) and unzip it anywhere.
+1. Download **`OW-AutoEditor-<version>-win64.zip`** from the [latest release](../../releases/latest) and unzip it anywhere.
 2. Double-click **`OW AutoEditor.exe`**. No install and no Python needed.
 3. Open **Settings → Folders** and add the folder your recordings go to (NVIDIA saves to `C:\Users\<you>\Videos\Overwatch 2` by default).
 4. [Use your own name](#use-your-own-name). The app finds *your* kills by matching your name in the kill feed.
