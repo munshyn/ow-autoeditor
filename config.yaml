@@ -1,0 +1,89 @@
+﻿# OW AutoEditor settings. Paths can use forward slashes.
+
+# Folders the app watches for new recordings (NVIDIA overlay saves here).
+# Easiest: set them in the app (Settings > Folders), e.g. "C:/Users/you/Videos/Overwatch 2".
+# Choices made in the app are saved in data/settings.json, which overrides this file.
+watch_folders: []
+file_glob: "*.mp4"
+
+# Where the database and thumbnails are kept (relative to the project folder).
+data_dir: "data"
+
+# Where the Shorts themselves live. A Short moves between these as its status changes.
+folders:
+  review: "videos/Edited"                 # every Short you make (kept as memories)
+  compilations: "videos/Compilations"     # Compile video results (16:9)
+  full_matches: "videos/Full matches"     # long videos made from full matches (16:9)
+  rejected: "data/rejected"                # after you press Reject (moves back on "Back to review")
+
+# HUD templates cut from your own recordings (1080p).
+# name_template = your BattleTag text as it appears in the kill feed.
+player_name: ""                   # your in-game name (used to tell your chat lines apart)
+name_template: "assets/name_template.png"
+name_template_2026: "assets/name_template_2026.png"   # the 2026 kill feed (coloured name boxes)
+setup_template: "assets/setup_2026.png"   # "PREPARE TO ..." timer box: match setup, cut from the start
+respawn_template: "assets/respawn_2026.png"   # "RESPAWN IN" banner: killcam / respawn wait, not your own play
+grapple_template: "assets/grapple_ready.png"
+
+analysis:
+  samples_per_second: 10
+  name_match_threshold: 0.70     # kill-feed name match (0..1)
+
+highlights:
+  multikill_min: 2               # kills needed for a multi-kill highlight
+  multikill_gap_s: 6.0           # max seconds between kills in one streak
+  grapple_kill_window_s: 5.0     # kill within N s after grapple = grapple kill
+  pre_roll_s: 3.0                # seconds kept before the first event
+  post_roll_s: 2.5               # seconds kept after the last kill
+  min_clip_s: 7.0
+
+compilation:
+  piece_seconds: 30              # the last N seconds of each clip
+  max_seconds: 300               # up to 5 minutes in total
+
+long_form:
+  min_minutes: 2.5               # a recording longer than this is a full match (a long video), not a clip
+  pad_s: 1.0                     # kept after each stretch where your HUD is on screen
+  lead_pad_s: 0.3                # kept before it (more would show the black respawn fade)
+  min_gap_s: 3.0                 # gaps without HUD shorter than this aren't cut (flashes, ults, menus)
+  min_keep_s: 4.0                # kept stretches shorter than this are dropped, unless something happens in them
+  join_under_min: 5              # a match shorter than this after cuts joins the next one...
+  join_within_min: 15            # ...if that started within this many minutes of its end
+
+# Thumbnails for long videos (made on this PC, no AI service)
+thumbnails:
+  art_folder: ""                         # hero images: Widowmaker.png, Widowmaker - Talon.png, or a folder per hero
+  headlines: ["LOCKED IN", "1V5", "TOO EASY", "NEW SKIN", "CLEAN", "UNSTOPPABLE"]
+
+# Long video title templates (optional; built-in ones are used when this is empty).
+# Placeholders: {hero} {kills} {deaths} {map} {date} {matches}
+long_titles: []
+
+short:
+  min_seconds: 0                 # no minimum: one highlight is enough
+  max_seconds: 30                # every Short is at most 30 s, one hero (most viewers leave by 30 s)
+  hook_text: false               # true = big caption at the start ("3 KILLS IN 5s")
+  font: "C:/Windows/Fonts/impact.ttf"
+  encoder: "hevc_nvenc"          # HEVC on the GPU; falls back to h264_nvenc, then libx264
+  loudness_lufs: -14
+
+titles:
+  # "templates" = free, offline title bank filled in from the detected kills (default)
+  # "claude"    = paid Claude API (needs ANTHROPIC_API_KEY), looks at frames of the clip
+  provider: "templates"
+  model: "claude-opus-5-5"
+  channel_style: >
+    Overwatch 2 highlights channel. Short, loud titles like Dafran's Shorts: 1-5 words,
+    "CLEAN 4K", "Widowmaker 3k", "1 man show on WIDOWMAKER", "ROLLED", "HOLY MOLY".
+    A bit cocky, no clickbait lies about rank or events that did not happen.
+
+youtube:
+  client_secret: "secrets/client_secret.json"
+  token: "secrets/youtube_token.json"
+  privacy: "public"              # public | unlisted | private
+  category_id: "20"              # Gaming
+  default_tags: ["overwatch 2", "overwatch", "ow2", "shorts"]
+
+server:
+  host: "127.0.0.1"
+  port: 8765
