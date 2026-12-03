@@ -14,7 +14,16 @@ class YouTubeNotConfigured(RuntimeError):
     pass
 
 
+SIGNED_OUT = ("Your YouTube sign-in has expired. Press Connect YouTube to sign in again, then upload. "
+              "(Google ends sign-ins after 7 days while your Google Cloud app is in Testing mode.)")
+
+
+class YouTubeSignInExpired(RuntimeError):
+    """Google refused the saved sign-in (expired or revoked)."""
+
+
 def _credentials(client_secret: Path, token: Path):
+    from google.auth.exceptions import RefreshError
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from google_auth_oauthlib.flow import InstalledAppFlow
@@ -25,7 +34,11 @@ def _credentials(client_secret: Path, token: Path):
     if creds and creds.valid:
         return creds
     if creds and creds.expired and creds.refresh_token:
-        creds.refresh(Request())
+        try:
+            creds.refresh(Request())
+        except RefreshError as e:   # expired or revoked: forget it, so the app offers Connect YouTube again
+            token.unlink(missing_ok=True)
+            raise YouTubeSignInExpired(SIGNED_OUT) from e
     else:
         if not client_secret.exists():
             raise YouTubeNotConfigured(
@@ -44,6 +57,8 @@ def friendly_error(e: Exception) -> str:
     text = str(e)
     if "quotaExceeded" in text or "uploadLimitExceeded" in text:
         return "YouTube's daily upload limit is used up. Try again tomorrow."
+    if isinstance(e, YouTubeSignInExpired) or "invalid_grant" in text:
+        return SIGNED_OUT
     return text
 
 
