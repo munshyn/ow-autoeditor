@@ -21,8 +21,26 @@ makes the thumbnails and uploads to YouTube. Everything runs on your own PC.
 
 </div>
 
-<!-- Screenshots: add images to docs/images/ and show them here, e.g.
-<img src="docs/images/clips.png" width="49%"> <img src="docs/images/review.png" width="49%"> -->
+<p align="center">
+  <img src="docs/images/review.png" alt="Reviewing a full-match video: player, title, thumbnail choices, cuts and Shorts from the match">
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/clips.png" alt="Clips page: every analysed recording with its map, kills and heroes"></td>
+    <td width="50%"><img src="docs/images/shorts.png" alt="Shorts library: every Short the app has made"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Clips</b>: every recording, with map, kills and heroes</td>
+    <td align="center"><b>Shorts</b>: everything it has made, uploaded or not</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/matches.png" alt="Match videos library with generated thumbnails"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>Match videos</b>: full matches with generated thumbnails and titles</td>
+  </tr>
+</table>
 
 ---
 
