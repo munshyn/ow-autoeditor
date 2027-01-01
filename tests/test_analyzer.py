@@ -5,7 +5,7 @@ from owae.analyzer import GRAPPLE_ICON, analyze
 from owae.config import ROOT
 
 TPL = ROOT / "assets" / "grapple_ready.png"
-NAME = ROOT / "assets" / "name_template.png"
+NAME = ROOT / "tests" / "fixtures" / "name_2023.png"
 
 
 def _video(path, dx, dy, grapple_at=(4.0, 6.5), seconds=10, fps=10):
@@ -41,7 +41,7 @@ def test_grapple_still_found_at_usual_spot(tmp_path):
 from owae.analyzer import LAYOUT_2023, LAYOUT_2026, feed_hits  # noqa: E402
 
 F = ROOT / "tests" / "fixtures"
-NAME26 = ROOT / "assets" / "name_template_2026.png"
+NAME26 = F / "name_2026.png"
 
 
 def _gray(p):

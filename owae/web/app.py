@@ -1,17 +1,20 @@
 """Local review web app: watch, edit, approve and upload Shorts."""
 from __future__ import annotations
 
+import base64
 import logging
 import os
 import threading
 import time
 from pathlib import Path
 
+import cv2
+import numpy as np
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel
 
-from .. import youtube
+from .. import images, youtube
 from ..config import save_settings
 from ..heroes import OW_HEROES, group_unknown, safe_name, valid_name
 from ..highlights import Highlight
@@ -20,6 +23,7 @@ from ..pipeline import Pipeline
 from ..recycle import send_to_recycle_bin
 from ..renderer import audio_gaps, extract_frame
 from ..art import all_art, find_art
+from ..namefinder import NameSearch, clean_name, name_picture, readable, save_name_picture, tidy_crop
 from ..ocr import available as ocr_available
 from ..thumbs import STYLE as THUMB_STYLE, ThumbSpec, compose, save_jpeg
 from ..titles import TITLES, fallback, suggest, templates
@@ -96,6 +100,15 @@ class SettingsPatch(BaseModel):
     default_tags: list[str] | None = None
     art_folder: str | None = None
     headlines: list[str] | None = None
+
+
+class PlayerName(BaseModel):
+    name: str
+
+
+class NamePicture(BaseModel):
+    name: str
+    image: str                # data URL of the crop, at 1080p scale
 
 
 class ClientSecret(BaseModel):
@@ -253,6 +266,7 @@ def create_app(pipe: Pipeline, watcher=None) -> FastAPI:
             "claude_titles": bool(cfg.titles.get("provider") == "claude" and (
                 os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))),
             "watch_folders": cfg.watch_folders,
+            "setup": {"folder": bool(cfg.watch_folders), "name": name_known()},
             "ocr": ocr_available(),              # Windows OCR for chat lines and map names
             # Shorts being re-cut or having their audio fixed right now (uploads show on their own tab)
             "rerendering": [{"id": vid, "what": what, "title": (db.get_video(vid) or {}).get("title") or "Untitled"}
@@ -866,6 +880,13 @@ def create_app(pipe: Pipeline, watcher=None) -> FastAPI:
     @app.post("/api/processing/start")
     def processing_start() -> dict:
         """Scan the recording folders, process what's new, and keep watching for more."""
+        folders = cfg.watch_folders or []
+        if not folders:
+            raise HTTPException(409, "Add your recordings folder first")
+        if not any(Path(f).is_dir() for f in folders):
+            raise HTTPException(409, f"Your recordings folder can't be found: {', '.join(folders)}")
+        if not name_known():
+            raise HTTPException(409, "Tell the app your in-game name first, so it can find your kills")
         return {"running": True, "queued": pipe.start_processing()}
 
     @app.post("/api/clips/stop")
@@ -1049,7 +1070,7 @@ def create_app(pipe: Pipeline, watcher=None) -> FastAPI:
         hero = body.hero.strip()
         if not valid_name(hero):
             raise HTTPException(400, 'Hero name must be 1 to 40 characters, without < > : " / \\ | ? * or dots at the ends')
-        img = cv2.imread(str(pipe.portraits / f"{body.source}.png"))
+        img = images.read(pipe.portraits / f"{body.source}.png")
         if img is None:
             raise HTTPException(404, "No ability bar saved for that recording")
         pipe.heroes.add(hero, img)
@@ -1100,6 +1121,101 @@ def create_app(pipe: Pipeline, watcher=None) -> FastAPI:
             "default_tags": cfg["youtube"].get("default_tags", []),
             "client_secret_path": str(yt_secret),
         }
+
+    # first-time setup ----------------------------------------------------
+    search = NameSearch()
+
+    def name_known() -> bool:
+        return bool(name_picture(cfg, "2026") or name_picture(cfg, "2023"))
+
+    def recordings() -> list[Path]:
+        """Every recording in the watched folders, newest first."""
+        files = []
+        for folder in cfg.watch_folders or []:
+            for p in Path(folder).glob(cfg.file_glob):
+                try:
+                    files.append((p.stat().st_mtime, p))
+                except OSError:      # deleted this moment
+                    pass
+        return [p for _, p in sorted(files, key=lambda x: x[0], reverse=True)]
+
+    def typed_name(name: str) -> str:
+        name = clean_name(name)
+        if not name:
+            raise HTTPException(400, "Type your in-game name")
+        if len(name) > 24:
+            raise HTTPException(400, "That name is too long")
+        return name
+
+    @app.get("/api/setup")
+    def setup_view() -> dict:
+        pic = name_picture(cfg, "2026") or name_picture(cfg, "2023")
+        return {
+            "folders": [{"path": f, "exists": Path(f).is_dir(), "recordings": sum(1 for _ in Path(f).glob(cfg.file_glob))}
+                        for f in cfg.watch_folders or []],
+            "name": {"set": pic is not None, "player": cfg.get("player_name") or "",
+                     "v": int(pic.stat().st_mtime) if pic else 0},
+            "search": search.view(),
+        }
+
+    @app.post("/api/setup/name/find")
+    def find_my_name(body: PlayerName) -> dict:
+        """Look for the typed name in the newest recordings (in the background: poll /api/setup)."""
+        name = typed_name(body.name)
+        if not readable(name):
+            raise HTTPException(400, "The app can't read that alphabet by itself. Use a screenshot instead")
+        if not ocr_available():
+            raise HTTPException(400, "Windows text recognition (English) isn't installed. Use a screenshot instead")
+        files = recordings()
+        if not files:
+            raise HTTPException(409, "There are no recordings in your folder yet. Record a match, then come back")
+        save_settings(cfg, {"player_name": name})
+        search.start(files, name)
+        return search.view()
+
+    @app.post("/api/setup/name/stop")
+    def stop_finding() -> dict:
+        search.stop()
+        return search.view()
+
+    @app.post("/api/setup/name/confirm")
+    def confirm_name() -> dict:
+        """ "Yes, that's me": from now on this picture is how kills are found."""
+        found = search.found
+        if found is None:
+            raise HTTPException(409, "There is no name to confirm. Look for it again")
+        save_name_picture(cfg, found.template)
+        search.stop()
+        return {"ok": True}
+
+    @app.post("/api/setup/name/picture")
+    def name_from_screenshot(body: NamePicture) -> dict:
+        """The name cut out of a screenshot by hand, for names the app can't find itself."""
+        name = typed_name(body.name)
+        try:
+            raw = base64.b64decode(body.image.split(",", 1)[1], validate=True)
+            img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+        except (IndexError, ValueError, cv2.error):
+            raise HTTPException(400, "That picture can't be read")
+        try:
+            tpl = tidy_crop(img)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        search.stop()
+        save_name_picture(cfg, tpl)
+        save_settings(cfg, {"player_name": name})
+        return {"ok": True}
+
+    @app.get("/media/name/{which}")
+    def media_name(which: str) -> Response:
+        """"found": the kill-feed row the name was read in. "mine": the saved picture."""
+        if which == "found" and search.found is not None:
+            data = cv2.imencode(".png", search.found.preview)[1].tobytes()
+        elif which == "mine" and (pic := name_picture(cfg, "2026") or name_picture(cfg, "2023")):
+            data = pic.read_bytes()
+        else:
+            raise HTTPException(404, "no name picture")
+        return Response(data, media_type="image/png", headers={"Cache-Control": "no-store"})
 
     def clean_path(p: str) -> str:
         return p.strip().strip('"').replace(chr(92), "/")

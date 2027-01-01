@@ -714,6 +714,28 @@
   .modal[open] { animation: rise 240ms var(--ease) both; }
   .modal form { display: grid; gap: 20px; padding: 24px; }
   .modal-head { display: grid; gap: 4px; }
+  /* first-time setup: one step open at a time */
+  .modal.setup { width: min(680px, calc(100vw - 32px)); }
+  .setup-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 24px; }
+  .setup .modal-head p { margin: 0; color: var(--text-2); }
+  .su-step { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 16px 0;
+             border-top: 1px solid var(--line); }
+  .su-step h3 { margin: 0; font-size: 14px; line-height: 24px; font-weight: 500; }
+  .su-step.later h3 { color: var(--muted); }
+  .su-step .n { width: 24px; height: 24px; border-radius: 12px; border: 1px solid var(--line-strong); display: grid; place-items: center;
+                font-size: 12px; color: var(--text-2); }
+  .su-step .n.done { background: var(--good); border-color: transparent; color: #0b1f14; }
+  .su-step .n.done svg { width: 14px; height: 14px; stroke-width: 2; }
+  .su-sum { grid-column: 2 / -1; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .su-body { grid-column: 2 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 8px; }
+  .su-body p { margin: 0; color: var(--text-2); font-size: 13px; }
+  .su-body .su-err { color: var(--bad); }
+  .su-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .su-row input { flex: 1; min-width: 180px; }
+  .su-name { display: block; max-width: 100%; border-radius: 8px; border: 1px solid var(--line-strong); background: #000; }
+  .su-shot { position: relative; width: max-content; max-width: 100%; line-height: 0; touch-action: none; cursor: crosshair; }
+  .su-shot canvas { max-width: 100%; border-radius: 8px; border: 1px solid var(--line-strong); }
+  .su-shot i { position: absolute; border: 2px solid var(--accent); pointer-events: none; }
   .modal-head h2 { font-size: 18px; line-height: 24px; font-weight: 500; margin: 0; }
   .modal-head .mono { color: var(--muted); }
   .modal-foot { display: flex; align-items: center; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -840,6 +862,13 @@
       <button type="submit" class="btn primary" id="askYes">OK</button></div>
   </form>
 </dialog>
+<dialog class="modal setup" id="setupModal" aria-labelledby="suTitle"><div class="setup-in">
+  <div class="modal-head"><h2 id="suTitle">Set up OW AutoEditor</h2><p>The app needs to know where your recordings are and who you are in them</p></div>
+  <div id="suBody"></div>
+  <div class="modal-foot"><button type="button" class="btn quiet" id="suLater">Close</button><span class="grow" style="flex:1"></span>
+    <button type="button" class="btn primary" id="suDone">Analyse my recordings</button></div>
+</div></dialog>
+<input type="file" id="suShotFile" accept="image/*" hidden>
 <dialog class="modal cutsdlg" id="cutsModal" aria-labelledby="cdTitle"><div id="cdBody"></div></dialog>
 <dialog class="modal" id="mplayModal" aria-labelledby="mplayTitle">
   <div class="modal-head"><h2 id="mplayTitle"></h2><button class="btn quiet" id="mplayClose">Close</button></div>
@@ -1687,6 +1716,10 @@ function renderSettings() {
         <div class="folders" id="folders">${S.watch_folders.map(folderRow).join("")}</div>
         <div><button class="btn quiet" id="addFolder">Add folder</button></div>
         <span class="hint">Their clips show on the Clips page. Start analyses new recordings in these folders and watches them for more</span></div>
+      <div class="field"><span class="label">Your name</span>
+        <div class="su-row">${status && status.setup.name ? `<img class="su-name" src="/media/name/mine?v=${nameV}" alt="Your name in the kill feed" style="height:32px;border-radius:4px">` : `<span class="hint">Not set yet</span>`}
+          <button class="btn" id="changeName">${status && status.setup.name ? "Change" : "Set up"}</button></div>
+        <span class="hint">The app finds your kills by this picture of your name in the kill feed</span></div>
       ${pathField("review_folder", "Shorts", "Every Short you make is kept here, uploaded or not")}
       ${pathField("compilations_folder", "Compilations", "Where Compile video saves its 16:9 videos")}
       ${pathField("full_matches_folder", "Full matches", "Where the long videos made from full matches go")}
@@ -1761,7 +1794,7 @@ function renderSettings() {
           <li>Credentials, Create credentials, OAuth client ID, application type Desktop app</li>
           <li>Download the JSON and choose it above</li>
         </ol>
-        <p class="hint">Until Google reviews your project, videos it uploads are set to private. You can change that in YouTube Studio</p>
+        <p class="hint">Google shows a warning that the app isn't verified, because the project is your own. Choose Advanced to continue</p>
       </details>
       <div class="grid2" style="grid-template-columns: minmax(0, 1fr) minmax(0, 2fr)">
         <div class="field"><label for="f-privacy">Privacy the upload window starts with</label>
@@ -1850,6 +1883,7 @@ $("#settings").addEventListener("click", async e => {
       if (hasPicker()) { const f = await window.pywebview.api.pick_folder(""); if (f) input.value = f; }
       input.focus(); setDirty(true);
     }
+    if (t.id === "changeName") return openSetup("name");
     if (t.dataset.tplg) { tplGroup = t.dataset.tplg; renderSettingsKeep(); }
     if (t.id === "tplPreview") {
       const r = await api("/api/titles/preview", { method: "POST", body: JSON.stringify({ templates: tplDraft }) });
@@ -1895,7 +1929,7 @@ function renderSettingsKeep() {
   if (JSON.stringify(folders) !== JSON.stringify(S.watch_folders)) $("#folders").innerHTML = folders.map(folderRow).join("");
   Object.entries(vals).forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; });
 }
-async function syncYoutube() { await refreshStatus(); if (view === "settings") renderSettingsKeep(); }
+async function syncYoutube() { await refreshStatus(); if (su) renderSetup(); if (view === "settings") renderSettingsKeep(); }
 $("#secretFile").addEventListener("change", async e => {
   const f = e.target.files[0]; e.target.value = "";
   if (!f) return;
@@ -1906,6 +1940,166 @@ $("#secretFile").addEventListener("change", async e => {
 });
 $("#saveBtn").onclick = saveSettings;
 $("#discardBtn").onclick = () => { tplDraft = JSON.parse(JSON.stringify(S.templates)); setDirty(false); renderSettings(); };
+
+// first-time setup ---------------------------------------------------------------
+// Three steps in one window: recordings folder, your name, YouTube (optional). Opens by itself while
+// a needed step is missing, and from Start and Settings.
+let su = null, nameV = 0;   // su: {step, data, name, err, shot, poll}
+const setupMissing = () => status && (!status.setup.folder ? "folder" : !status.setup.name ? "name" : null);
+async function openSetup(step) {
+  const data = await api("/api/setup");
+  su = { step: step || setupMissing() || "youtube", data, name: data.name.player, err: "", shot: false };
+  renderSetup(); $("#setupModal").showModal(); followSearch();
+}
+async function reloadSetup() { const d = await api("/api/setup"); if (su) su.data = d; await refreshStatus(); nameV = Date.now(); }
+function suStep(key, n, title, sum, body) {
+  const open = su.step === key;
+  const done = key === "folder" ? status.setup.folder : key === "name" ? status.setup.name : status.youtube.signed_in;
+  const ready = key === "folder" || status.setup.folder;
+  return `<section class="su-step${open || done ? "" : " later"}"${open ? ' aria-current="step"' : ""}>
+    <span class="n ${done ? "done" : ""}">${done ? icon("tick") : n}</span><h3>${title}</h3>
+    ${!open && ready ? `<button type="button" class="btn quiet" data-sustep="${key}">${done ? "Change" : "Open"}</button>` : "<span></span>"}
+    ${open ? `<div class="su-body">${body()}</div>` : sum ? `<div class="su-sum">${sum}</div>` : ""}</section>`;
+}
+function renderSetup() {
+  if (!su) return;
+  const d = su.data, find = d.search, yt = status.youtube;
+  const n = d.folders.reduce((a, f) => a + f.recordings, 0);
+  const count = `${n} ${n === 1 ? "recording" : "recordings"}`;
+  const err = () => su.err ? `<p class="su-err" role="alert">${esc(su.err)}</p>` : "";
+  const folder = () => `<p>Choose the folder your recording app saves Overwatch to</p>
+    <div class="su-row"><input type="text" id="suFolder" value="${esc(su.folder ?? (d.folders[0] || {}).path ?? "")}" spellcheck="false" aria-label="Recordings folder" placeholder="C:/Users/you/Videos/Overwatch">
+      ${hasPicker() ? `<button type="button" class="btn" id="suPick">${icon("folder")}Choose</button>` : ""}
+      <button type="button" class="btn primary" id="suFolderOk">Use this folder</button></div>${err()}`;
+  const name = () => {
+    if (find.state === "looking") return `<p aria-live="polite">Looking for ${esc(su.name)} in the kill feed. Recording ${Math.max(find.at, 1)} of ${find.of}</p>
+      <div class="bar"><i style="transform:scaleX(${find.of ? find.at / find.of : 0})"></i></div>
+      <div class="su-row"><button type="button" class="btn" id="suStop">Stop</button></div>`;
+    if (find.state === "found") return `<p>Is this you? Your name should be in this line of the kill feed</p>
+      <img class="su-name" src="/media/name/found?v=${find.v || (find.v = Date.now())}" alt="Kill feed line with the name ${esc(su.name)}">${err()}
+      <div class="su-row"><button type="button" class="btn primary" id="suYes">Yes, that's me</button>
+        <button type="button" class="btn" id="suNo">No, try again</button></div>`;
+    if (su.shot) return `<p>Drag a box around your name only</p>
+      <div class="su-shot" id="suShot"><canvas id="suCanvas" width="575" height="275"></canvas><i hidden></i></div>${err()}
+      <div class="su-row"><button type="button" class="btn primary" id="suShotOk" disabled>Use this box</button>
+        <button type="button" class="btn quiet" id="suShotNo">Cancel</button></div>`;
+    const miss = find.state === "not_found" ? `<p class="su-err" role="alert">${esc(su.name)} didn't show in the kill feed of your newest recordings. Check the spelling, or use a screenshot where you get a kill</p>`
+      : find.state === "failed" ? `<p class="su-err" role="alert">Something went wrong while looking. Try again, or use a screenshot</p>` : "";
+    return `<p>Type your in-game name. The app looks for it in your recordings, so it can tell which kills are yours</p>
+      <div class="su-row"><input type="text" id="suName" maxlength="32" value="${esc(su.name)}" spellcheck="false" autocomplete="off" aria-label="In-game name" placeholder="In-game name">
+        <button type="button" class="btn primary" id="suFind">Find my name</button></div>${err() || miss}
+      <div><button type="button" class="btn quiet" id="suShotBtn">Use a screenshot instead</button></div>`;
+  };
+  const youtube = () => `<p>Only needed to upload from the app. You can do this later in Settings</p>
+    <div class="steps">
+      <div class="step"><span class="n ${yt.has_client_secret ? "done" : ""}">${yt.has_client_secret ? icon("tick") : "a"}</span>
+        <div><div>Google API client file</div><div class="hint">${yt.has_client_secret ? "Added" : "Steps to get one are in Settings, YouTube"}</div></div>
+        <button type="button" class="btn" id="suSecret">${icon("file")}${yt.has_client_secret ? "Replace" : "Choose file"}</button></div>
+      <div class="step"><span class="n ${yt.signed_in ? "done" : ""}">${yt.signed_in ? icon("tick") : "b"}</span>
+        <div><div>Your YouTube account</div><div class="hint">${yt.signin ? esc(yt.signin) : yt.signed_in ? "Signed in" : "Opens a Google sign-in page in your browser"}</div></div>
+        ${yt.signed_in ? "<span></span>" : `<button type="button" class="btn" id="suSignin" ${yt.has_client_secret && !yt.signin ? "" : "disabled"}>Sign in</button>`}</div>
+    </div>${err()}`;
+  $("#suBody").innerHTML =
+    suStep("folder", 1, "Your recordings folder", d.folders.length ? `${d.folders.map(f => esc(f.path)).join(", ")} (${count})` : "", folder) +
+    suStep("name", 2, "Your in-game name", status.setup.name ? esc(d.name.player || "Set") : "", name) +
+    suStep("youtube", 3, "YouTube (optional)", yt.signed_in ? "Connected" : "", youtube);
+  const ready = !setupMissing();
+  $("#suDone").disabled = !ready || find.state === "looking" || find.state === "found";
+  if (su.shot && su.step === "name") drawShot();
+}
+async function suTry(fn) {
+  su.err = "";
+  try { await fn(); } catch (e) { if (su) su.err = e.message; }
+  renderSetup();
+}
+// follow a running search; ends by itself when there's an answer or the window closes
+function followSearch() {
+  clearTimeout(followSearch.h);
+  if (!su || su.data.search.state !== "looking") return;
+  followSearch.h = setTimeout(async () => {
+    try { const d = await api("/api/setup"); if (su) { su.data = d; renderSetup(); } } catch { /* next tick */ }
+    followSearch();
+  }, 700);
+}
+const startFind = () => suTry(async () => {
+  su.name = $("#suName").value.split("#")[0].trim();
+  su.data.search = await api("/api/setup/name/find", { method: "POST", body: JSON.stringify({ name: su.name }) });
+  followSearch();
+});
+const useFolder = () => suTry(async () => {
+  const f = su.folder = $("#suFolder").value.trim();
+  if (!f) throw new Error("Choose your recordings folder");
+  const more = su.data.folders.slice(1).map(x => x.path);      // other folders added in Settings stay
+  await api("/api/settings", { method: "PUT", body: JSON.stringify({ watch_folders: [f, ...more] }) });
+  await reloadSetup(); delete su.folder;
+  su.step = setupMissing() || "youtube";
+});
+// a screenshot, at 1080p scale: only its kill-feed corner is shown, a bit enlarged
+const FEED_VIEW = { x: 1450, y: 60, w: 460, h: 220, zoom: 1.25 };
+function drawShot() {
+  const v = FEED_VIEW, c = $("#suCanvas");
+  c.getContext("2d").drawImage(su.shotImg, v.x, v.y, v.w, v.h, 0, 0, c.width, c.height);
+  const box = $("#suShot"), mark = $("i", box); let from = null;
+  const at = e => { const b = c.getBoundingClientRect(); return [(e.clientX - b.left) * c.width / b.width, (e.clientY - b.top) * c.height / b.height]
+    .map((p, i) => Math.min(Math.max(p, 0), i ? c.height : c.width)); };
+  box.onpointerdown = e => { from = at(e); box.setPointerCapture(e.pointerId); };
+  box.onpointermove = e => {
+    if (!from) return;
+    const to = at(e), k = c.getBoundingClientRect().width / c.width;
+    const [x, y, w, h] = [Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])];
+    mark.hidden = false;
+    Object.assign(mark.style, { left: `${x * k}px`, top: `${y * k}px`, width: `${w * k}px`, height: `${h * k}px` });
+    su.box = { x: v.x + x / v.zoom, y: v.y + y / v.zoom, w: w / v.zoom, h: h / v.zoom };
+    $("#suShotOk").disabled = su.box.w < 15 || su.box.h < 8;
+  };
+  box.onpointerup = box.onpointercancel = () => from = null;
+}
+const sendShot = () => suTry(async () => {
+  const b = su.box, c = document.createElement("canvas");
+  c.width = Math.round(b.w); c.height = Math.round(b.h);
+  c.getContext("2d").drawImage(su.shotImg, Math.round(b.x), Math.round(b.y), c.width, c.height, 0, 0, c.width, c.height);
+  await api("/api/setup/name/picture", { method: "POST", body: JSON.stringify({ name: su.name, image: c.toDataURL("image/png") }) });
+  su.shot = false; await reloadSetup(); su.step = "youtube";
+});
+$("#suShotFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f || !su) return;
+  await suTry(async () => {
+    const img = await createImageBitmap(f).catch(() => { throw new Error("That picture can't be opened"); });
+    if (Math.abs(img.width / img.height - 16 / 9) > .02) throw new Error("Use a screenshot of the whole game screen (16:9), not cropped");
+    const c = document.createElement("canvas"); c.width = 1920; c.height = 1080;
+    const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, 1920, 1080);
+    su.shotImg = c; su.shot = true; su.box = null;
+  });
+});
+$("#setupModal").addEventListener("click", async e => {
+  const t = e.target.closest("button"); if (!t || !su) return;
+  if ($("#suName")) su.name = $("#suName").value.split("#")[0].trim();
+  if (t.dataset.sustep) { su.step = t.dataset.sustep; su.err = ""; renderSetup(); }
+  if (t.id === "suLater") $("#setupModal").close();
+  if (t.id === "suPick") { const f = await window.pywebview.api.pick_folder($("#suFolder").value); if (f) { $("#suFolder").value = f; useFolder(); } }
+  if (t.id === "suFolderOk") useFolder();
+  if (t.id === "suFind") startFind();
+  if (t.id === "suStop" || t.id === "suNo") suTry(async () => su.data.search = await api("/api/setup/name/stop", { method: "POST" }));
+  if (t.id === "suYes") suTry(async () => { await api("/api/setup/name/confirm", { method: "POST" }); await reloadSetup(); su.step = "youtube"; });
+  if (t.id === "suShotBtn") { if (!su.name) { su.err = "Type your in-game name first"; renderSetup(); $("#suName").focus(); } else $("#suShotFile").click(); }
+  if (t.id === "suShotOk") sendShot();
+  if (t.id === "suShotNo") { su.shot = false; su.err = ""; renderSetup(); }
+  if (t.id === "suSecret") $("#secretFile").click();
+  if (t.id === "suSignin") suTry(async () => { await api("/api/youtube/signin", { method: "POST" }); toast("A Google sign-in page opened in your browser"); await refreshStatus(); });
+  if (t.id === "suDone") { $("#setupModal").close(); await openClips(); if (!status.running) $("#engBtn").click(); }
+});
+$("#setupModal").addEventListener("keydown", e => {
+  if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+  e.preventDefault(); if (e.target.id === "suName") startFind(); if (e.target.id === "suFolder") useFolder();
+});
+$("#setupModal").addEventListener("close", async () => {
+  if (su && su.data.search.state === "looking") api("/api/setup/name/stop", { method: "POST" }).catch(() => {});
+  su = null;
+  if (view !== "settings") return;
+  const now = (await api("/api/settings")).watch_folders;      // the folder may have been changed here
+  if (JSON.stringify(now) !== JSON.stringify(S.watch_folders)) { S.watch_folders = now; $("#folders").innerHTML = now.map(folderRow).join(""); }
+  renderSettingsKeep();
+});
 
 // clips (gallery) --------------------------------------------------------------
 const pickable = r => !r.making;                       // tick anything (to delete it, say)
@@ -3757,6 +3951,7 @@ $("#engBtn").onclick = async () => {
   const b = $("#engBtn"); b.disabled = true;
   try {
     if (b.dataset.on) { await api("/api/processing/stop", { method: "POST" }); toast("Stopped. The recording in progress is redone next time"); }
+    else if (setupMissing()) await openSetup();
     else {
       const r = await api("/api/processing/start", { method: "POST" });
       toast(r.queued ? `Processing ${r.queued} ${r.queued === 1 ? "recording" : "recordings"}` : "No new recordings. Watching the folder");
@@ -3767,7 +3962,7 @@ $("#engBtn").onclick = async () => {
 };
 
 renderNav();
-refreshStatus().then(() => openShorts());   // the app opens on Library, Shorts
+refreshStatus().then(() => openShorts()).then(() => { if (setupMissing()) return openSetup(); });   // the app opens on Library, Shorts
 // The poll: a small /api/status every 3 s; the lists are re-read only when its "rev" says something
 // changed (or every 30 s, for files changed on disk). Nothing while the window is minimised or hidden,
 // and never two polls at once.
@@ -3779,6 +3974,7 @@ async function poll(forceLists = false) {
     await refreshStatus();
     const sig = JSON.stringify(status.youtube);   // sign-in finishes in the browser: update the YouTube steps
     if (view === "settings" && ytSig && sig !== ytSig) renderSettingsKeep();
+    if (su && su.step === "youtube" && ytSig && sig !== ytSig) renderSetup();
     ytSig = sig;
     if (forceLists || status.rev !== listRev || Date.now() - listAt > 30000) {
       listRev = status.rev; listAt = Date.now();

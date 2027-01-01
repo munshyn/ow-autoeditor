@@ -1,3 +1,5 @@
+import shutil
+
 import pytest
 import yaml
 
@@ -18,6 +20,8 @@ def pipe(tmp_path, monkeypatch):
     (tmp_path / "cs.json").write_text("{}")
     cfg_file = tmp_path / "config.yaml"
     cfg_file.write_text(yaml.safe_dump(base), encoding="utf-8")
+    (tmp_path / "data" / "name").mkdir(parents=True)      # the player's name is set up
+    shutil.copy(ROOT / "tests" / "fixtures" / "name_2026.png", tmp_path / "data" / "name" / "2026.png")
     cfg = load_config(cfg_file)
     p = Pipeline(cfg, DB(tmp_path / "t.db"))
 

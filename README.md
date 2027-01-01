@@ -4,19 +4,20 @@
 
 # OW AutoEditor
 
-**Turns raw Overwatch 2 recordings into YouTube Shorts and full-match videos, automatically.**
+**Turns raw Overwatch recordings into YouTube Shorts and full-match videos, automatically.**
 
 It reads the game's HUD to find your kills, cuts them into vertical Shorts, writes the titles,
 makes the thumbnails and uploads to YouTube. Everything runs on your own PC.
 
 [![Download](https://img.shields.io/badge/Download-Windows%20.exe-2ea44f?style=for-the-badge&logo=windows)](../../releases/latest)
+[![Website](https://img.shields.io/badge/Website-See%20it%20work-f99e1a?style=for-the-badge)](https://munshyn.github.io/ow-autoeditor/)
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white)
 ![OpenCV](https://img.shields.io/badge/OpenCV-computer%20vision-5C3EE8?logo=opencv&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-local%20API-009688?logo=fastapi&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-WAL-003B57?logo=sqlite&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-275%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-304%20passing-brightgreen)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 
 </div>
@@ -71,22 +72,20 @@ makes the thumbnails and uploads to YouTube. Everything runs on your own PC.
 
 1. Download **`OW-AutoEditor-<version>-win64.zip`** from the [latest release](../../releases/latest) and unzip it anywhere.
 2. Double-click **`OW AutoEditor.exe`**. No install and no Python needed.
-3. Open **Settings → Folders** and add the folder your recordings go to (NVIDIA saves to `C:\Users\<you>\Videos\Overwatch 2` by default).
-4. [Use your own name](#use-your-own-name). The app finds *your* kills by matching your name in the kill feed.
-5. Press **Start** in the sidebar. Analysed recordings appear on the **Clips** page. Tick some and press **Make Shorts**.
+3. The setup window asks for two things: the folder your recordings go to, and your in-game name. It looks for your name in the kill feed of your recordings and shows you the line it found. Press **Yes, that's me**.
+4. Press **Analyse my recordings**. They appear on the **Clips** page. Tick some and press **Make Shorts**.
+
+If you have no recordings yet, close the window and record a match first. **Start** opens setup again until it's done.
 
 > [!NOTE]
-> Keep the unzipped folder together: the `.exe` reads `config.yaml`, `assets\` and `_internal\` from next to itself, and keeps its database in `data\`.
+> Keep the unzipped folder together: the `.exe` reads `config.yaml`, `assets\` and `_internal\` from next to itself, and keeps its database, settings and your name in `data\`.
 > Hero art for thumbnails needs a one-time ~180 MB download of the background-removal model.
 
-### Use your own name
+### If it can't find your name
 
-Kills are matched against a picture of your name as it appears in the kill feed.
+The app tells *your* kills apart by your name in the kill feed. Names it can't read by itself (other alphabets, for example) can be set from a picture: choose **Use a screenshot instead**, open a full-screen screenshot where you get a kill, and drag a box around your name.
 
-1. Take a 1080p screenshot (or pause a recording) where you get a kill.
-2. Crop **just your name** from the kill feed entry, tightly, in any image editor.
-3. Save it over `assets\name_template_2026.png` (the 2026 kill feed). `assets\name_template.png` is the older feed style.
-4. Put your in-game name in `player_name` in `config.yaml`, so your own chat lines are recognised.
+You can change your name later in **Settings → Your name**. Finding it needs the 2026 kill feed. For 2022-25 recordings, save a 1080p crop of your name from the old feed as `data\name\2023.png`.
 
 ### Connect YouTube (optional)
 
@@ -96,10 +95,10 @@ Kills are matched against a picture of your name as it appears in the kill feed.
 1. In [Google Cloud Console](https://console.cloud.google.com), create a project.
 2. **APIs & Services → Library**: enable **YouTube Data API v3**.
 3. **OAuth consent screen**: choose External and add yourself under **Test users**.
-4. **Credentials → Create credentials → OAuth client ID → Desktop app**. Download the JSON and save it as `secrets\client_secret.json` next to the `.exe`.
-5. In the app, press **Connect YouTube** and sign in with the account that owns your channel.
+4. **Credentials → Create credentials → OAuth client ID → Desktop app**, and download the JSON.
+5. In the app, open **Settings → YouTube**, choose that file, then press **Sign in** and use the account that owns your channel.
 
-Videos uploaded through a new, unaudited Google project stay **private** until the project passes Google's free API audit; until then, switch them to Public in YouTube Studio. The default quota allows about 6 uploads a day.
+Google shows a warning that the app isn't verified, because the project is your own: choose **Advanced** to continue. The default quota allows 100 uploads a day.
 
 `secrets\` holds your Google sign-in. Never share or commit it.
 </details>
@@ -194,6 +193,7 @@ python -m venv .venv
 | `owae/analyzer.py` | Reads the HUD: kills, deaths, grapples, HUD on/off |
 | `owae/heroes.py` | Hero recognition from the ability bar |
 | `owae/ocr.py` | Windows OCR for chat lines and map names |
+| `owae/namefinder.py` | First-time setup: finds your name in the kill feed |
 | `owae/highlights.py` | Turns kills into scored highlights |
 | `owae/shortplan.py` | Packs highlights into Shorts |
 | `owae/cutlist.py`, `owae/longform.py` | What a full-match video keeps, and its chapters |

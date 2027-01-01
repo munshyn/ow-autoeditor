@@ -27,17 +27,18 @@ SCHEMA = {
     "additionalProperties": False,
 }
 
-SYSTEM = """You write YouTube Shorts metadata for an Overwatch 2 player's highlight clips.
+SYSTEM = """You write YouTube Shorts metadata for an Overwatch player's highlight clips.
 Channel style: {style}
 
 Rules:
 - Titles: 1-5 punchy words, often in capitals, like big Overwatch Shorts channels ("CLEAN 4K", "Widowmaker 3k",
   "1 man show on WIDOWMAKER", "ROLLED", "HOLY MOLY"). Write kill streaks as "3k", "4k". End with
-  " #overwatch2 #overwatch #<hero>" (hero lowercase, no spaces or punctuation).
+  " #overwatch #<hero>" (hero lowercase, no spaces or punctuation).
 - Only claim what the event data and frames show (kill counts, hero, grapple). Never invent ranks,
   opponents' skill, or events you can't see.
 - Description: 2-3 short lines, casual, plus 3-5 hashtags on the last line. No links.
-- Tags: 8-12 lowercase search tags (hero name, "overwatch 2", play type)."""
+- Tags: 8-12 lowercase search tags (hero name, "overwatch", play type).
+- The game is called "Overwatch", with no number after it."""
 
 
 def _b64(path: Path) -> str:
@@ -102,7 +103,7 @@ TITLES = {
 }
 
 DESCRIPTIONS = [
-    "{total} kills, zero mercy.\nOverwatch 2 {hero}gameplay.",
+    "{total} kills, zero mercy.\nOverwatch {hero}gameplay.",
     "Clean {hero}clip from ranked.\nWould you have survived this?",
     "{total} kills in one clip. The enemy team was not having fun.",
     "Another day, another {hero}highlight.\nDrop a like if this was clean.",
@@ -143,7 +144,7 @@ def fallback(segs: list[Highlight], hero: str = "", seed: int | None = None, cfg
     if h.kind == "multikill" and h.kills < 3:
         pool = [t for t in pool if "{k}" not in t]       # "2k" isn't a thing; "3k" and up is
     rng.shuffle(pool)
-    hashtags = "#overwatch2 #overwatch" + (f" #{hashtag(who)}" if who else "")
+    hashtags = "#overwatch" + (f" #{hashtag(who)}" if who else "")
     titles = []
     for t in pool:
         try:
@@ -157,8 +158,8 @@ def fallback(segs: list[Highlight], hero: str = "", seed: int | None = None, cfg
             titles.append(f"{t[:60]} {hashtags}")
         if len(titles) == 5:
             break
-    hero_tag = [who.lower(), f"{who.lower()} overwatch 2"] if who else []
-    tags = ["overwatch 2", "overwatch", "ow2", "overwatch highlights", "overwatch 2 clips",
+    hero_tag = [who.lower(), f"{who.lower()} overwatch"] if who else []
+    tags = ["overwatch", "overwatch highlights", "overwatch clips",
             *hero_tag, *(["multikill"] if any(s.kills >= 2 for s in segs) else []),
             *(["widowmaker grapple"] if any("grapple" in s.kind for s in segs) else []), "shorts"]
     hashtags += " #shorts"
@@ -225,10 +226,10 @@ def suggest(segs: list[Highlight], frames: list[Path], cfg: dict, seed: int | No
 # Long videos (full matches) -------------------------------------------------------------
 LONG_TITLES = [
     "How my {hero} took over the whole lobby | Overwatch",
-    "{kills} kills on {hero} | Overwatch 2",
+    "{kills} kills on {hero} | Overwatch",
     "POV: You DESTROY a full lobby on {hero}... | Overwatch",
-    "{kills} kills on {hero} | {map} | Overwatch 2",
-    "Full match · {date} | Overwatch 2",
+    "{kills} kills on {hero} | {map} | Overwatch",
+    "Full match · {date} | Overwatch",
 ]
 
 
@@ -261,13 +262,13 @@ def long_meta(info: dict, cfg: dict | None = None, seed: int | None = None) -> d
         if out and out[:100] not in titles:
             titles.append(out[:100])
     if not titles:
-        titles = [f"Full match · {info.get('date')} | Overwatch 2"]
+        titles = [f"Full match · {info.get('date')} | Overwatch"]
     hero = info.get("hero")
-    hashtags = "#overwatch2 #overwatch" + (f" #{hashtag(hero)}" if hero else "")
+    hashtags = "#overwatch" + (f" #{hashtag(hero)}" if hero else "")
     lines = [f"Full match, {info.get('date')}. {info.get('kills') or 0} kills."]
     if info.get("chapters"):
         lines += ["", *[f"{fmt_ts(t)} {label}" for t, label in info["chapters"]]]
     lines += ["", hashtags]
-    tags = ["overwatch 2", "overwatch", "ow2", "overwatch gameplay", "full match",
+    tags = ["overwatch", "overwatch gameplay", "full match",
             *([hero.lower(), f"{hero.lower()} gameplay"] if hero else [])]
     return {"titles": titles, "description": "\n".join(lines), "tags": tags}

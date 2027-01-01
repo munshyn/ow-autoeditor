@@ -15,6 +15,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import images
+
 BAR = (890, 1040, 1240, 1900)          # y0, y1, x0, x1 at 1920x1080: abilities + ammo panel
 WEAPON = (25, 110, 350, 530)           # inside BAR: the weapon icon left of the ammo count
 SHIFT = 8                              # pixels of drift allowed when comparing
@@ -89,7 +91,7 @@ class HeroBank:
         if self.folder.is_dir():
             for d in sorted(p for p in self.folder.iterdir() if p.is_dir()):
                 for f in sorted(d.glob("*.png")):
-                    feat = _feat(cv2.imread(str(f)))
+                    feat = _feat(images.read(f))
                     if feat is not None:
                         self.refs.append((d.name, feat, f))
 
@@ -126,7 +128,7 @@ class HeroBank:
         d.mkdir(parents=True, exist_ok=True)
         n = 1 + max((int(p.stem) for p in d.glob("*.png") if p.stem.isdigit()), default=0)
         out = d / f"{n}.png"
-        cv2.imwrite(str(out), bar)
+        images.write(out, bar)
         self.reload()
         return out
 
@@ -192,7 +194,7 @@ def group_unknown(bars: dict[int, Path]) -> list[dict]:
     """Group unrecognised recordings whose weapon icons match: [{key, sources[], img}]."""
     groups: list[dict] = []
     for sid, path in sorted(bars.items()):
-        img = cv2.imread(str(path))
+        img = images.read(path)
         if img is None or _feat(img) is None:
             continue
         g = next((g for g in groups if similarity(img, g["img"]) >= MATCH), None)

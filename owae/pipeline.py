@@ -22,7 +22,8 @@ from .recycle import send_to_recycle_bin
 from .renderer import Cancelled, extract_frame, render_compilation, render_short
 from .shortplan import Clip, PlannedShort, PlanResult, plan_compilations, plan_shorts
 from .longform import chapters, intro_len, match_order, match_parts, pick_intro, recorded_at, to_cut_time
-from . import ocr
+from .namefinder import name_picture
+from . import images, ocr
 from .art import find_art
 from .thumbs import STYLE as THUMB_STYLE, compose, save_jpeg, suggest_thumbs
 from .titles import long_meta, suggest
@@ -252,10 +253,10 @@ class Pipeline:
         cfg = self.cfg
         self.db.update_source(sid, status="analyzing", error=None)
         self._stage(path, "analyzing")
-        a = analyze(path, cfg.path(cfg.name_template), cfg.path(cfg.grapple_template),
+        a = analyze(path, name_picture(cfg, "2023"), cfg.path(cfg.grapple_template),
                     cfg.analysis.samples_per_second, cfg.analysis.name_match_threshold,
                     progress=lambda p: self._stage(path, "analyzing", p),
-                    name_tpl_2026_path=cfg.path(cfg["name_template_2026"]) if cfg.get("name_template_2026") else None,
+                    name_tpl_2026_path=name_picture(cfg, "2026"),
                     respawn_tpl_path=cfg.path(cfg["respawn_template"]) if cfg.get("respawn_template") else None,
                     setup_tpl_path=cfg.path(cfg["setup_template"]) if cfg.get("setup_template") else None)
         hero = self._set_portrait(sid, [p for _, p in a.portraits])
@@ -860,7 +861,7 @@ class Pipeline:
 
         hero, rep = identify(samples, self.heroes)
         if rep is not None:
-            cv2.imwrite(str(self.portraits / f"{sid}.png"), rep)
+            images.write(self.portraits / f"{sid}.png", rep)
         return hero
 
     def detect_heroes(self, only_missing: bool = True) -> int:
@@ -884,7 +885,7 @@ class Pipeline:
         s = self.db.get_source(sid)
         ev = s.get("events") or {}
         self.db.update_source(sid, events={**ev, "hero": hero, "hero_manual": True})
-        bar = cv2.imread(str(self.portraits / f"{sid}.png"))
+        bar = images.read(self.portraits / f"{sid}.png")
         if bar is not None and self.heroes.match(bar) != hero:
             self.heroes.add(hero, bar)   # a new look of this hero's weapon (old HUD, skin)
             self.reidentify(added=safe_name(hero))   # unrecognised clips with the same weapon follow
@@ -899,7 +900,7 @@ class Pipeline:
             ev = s.get("events") or {}
             if ev.get("hero_manual"):
                 continue
-            bar = cv2.imread(str(self.portraits / f"{s['id']}.png"))
+            bar = images.read(self.portraits / f"{s['id']}.png")
             new = self.heroes.match(bar) if bar is not None else None
             if new and new != ev.get("hero"):
                 self.db.update_source(s["id"], events={**ev, "hero": new})
@@ -919,7 +920,7 @@ class Pipeline:
             if removed and hero == removed:
                 self.db.update_source(s["id"], events={**ev, "hero": None})
             elif added and not hero:
-                img = cv2.imread(str(self.portraits / f"{s['id']}.png"))
+                img = images.read(self.portraits / f"{s['id']}.png")
                 if img is not None and self.heroes.match(img) == added:
                     self.db.update_source(s["id"], events={**ev, "hero": added})
 

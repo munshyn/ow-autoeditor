@@ -22,6 +22,7 @@ from typing import Callable
 import cv2
 import numpy as np
 
+from . import images
 from .heroes import crop as hero_crop, hud_present
 
 W, H = 1920, 1080
@@ -224,7 +225,7 @@ def _orange_mask(img: np.ndarray) -> np.ndarray:
 
 
 def load_mask_template(path: str | Path) -> np.ndarray:
-    img = cv2.imread(str(path))
+    img = images.read(path)
     if img is None:
         raise FileNotFoundError(f"template missing: {path}")
     return _orange_mask(img)
@@ -244,7 +245,7 @@ SETUP_LIMIT_S = 240.0               # only the first minutes: later boxes are ot
 
 
 def load_setup_template(path: str | Path) -> np.ndarray:
-    tpl = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+    tpl = images.read(path, grey=True)
     if tpl is None:
         raise FileNotFoundError(f"template missing: {path}")
     return tpl
@@ -333,9 +334,16 @@ def _sampled_frames(cap, step: int, seen: list[int]):
         t.join()
 
 
+def _load_name(path: str | Path) -> np.ndarray:
+    tpl = images.read(path, grey=True)
+    if tpl is None:
+        raise FileNotFoundError(f"the picture of your name can't be read: {path}. Set it again in Settings, Your name")
+    return tpl
+
+
 def analyze(
     video: str | Path,
-    name_tpl_path: str | Path,
+    name_tpl_path: str | Path | None,
     grapple_tpl_path: str | Path,
     samples_per_second: float = 10,
     name_threshold: float = 0.70,
@@ -347,17 +355,14 @@ def analyze(
     respawn_tpl = load_mask_template(respawn_tpl_path) if respawn_tpl_path else None
     setup_tpl = load_setup_template(setup_tpl_path) if setup_tpl_path else None
     setup_seen: list[float] = []
-    name_tpl = cv2.imread(str(name_tpl_path), cv2.IMREAD_GRAYSCALE)
-    grapple_tpl = cv2.imread(str(grapple_tpl_path), cv2.IMREAD_GRAYSCALE)
-    if name_tpl is None or grapple_tpl is None:
+    if not name_tpl_path and not name_tpl_2026_path:
+        raise FileNotFoundError("The app doesn't know your in-game name yet. Add it in Settings, Your name")
+    grapple_tpl = images.read(grapple_tpl_path, grey=True)
+    if grapple_tpl is None:
         raise FileNotFoundError("HUD template images are missing (see config.yaml)")
     # each layout: its template and its own kill / death trackers
-    feeds = [{"layout": LAYOUT_2023, "tpl": name_tpl, "kill": _EntryTracker(), "death": _EntryTracker(), "hits": 0}]
-    if name_tpl_2026_path:
-        tpl26 = cv2.imread(str(name_tpl_2026_path), cv2.IMREAD_GRAYSCALE)
-        if tpl26 is None:
-            raise FileNotFoundError(f"kill-feed template missing: {name_tpl_2026_path}")
-        feeds.append({"layout": LAYOUT_2026, "tpl": tpl26, "kill": _EntryTracker(), "death": _EntryTracker(), "hits": 0})
+    feeds = [{"layout": layout, "tpl": _load_name(path), "kill": _EntryTracker(), "death": _EntryTracker(), "hits": 0}
+             for layout, path in ((LAYOUT_2023, name_tpl_path), (LAYOUT_2026, name_tpl_2026_path)) if path]
     locked = False
 
     cap = cv2.VideoCapture(str(video))

@@ -64,7 +64,7 @@ def read_many_with_colour(crops: list[np.ndarray], scale: int = 2, workers: int 
         return list(ex.map(lambda c: read_lines_with_colour(c, scale), crops))
 
 
-async def _recognize(img: np.ndarray) -> list[tuple[str, tuple[float, float, float, float]]]:
+async def _ocr(img: np.ndarray):
     from winrt.windows.graphics.imaging import BitmapDecoder
     from winrt.windows.storage.streams import DataWriter, InMemoryRandomAccessStream
 
@@ -77,7 +77,11 @@ async def _recognize(img: np.ndarray) -> list[tuple[str, tuple[float, float, flo
     w.detach_stream()
     stream.seek(0)
     bmp = await (await BitmapDecoder.create_async(stream)).get_software_bitmap_async()
-    res = await _thread_engine().recognize_async(bmp)
+    return await _thread_engine().recognize_async(bmp)
+
+
+async def _recognize(img: np.ndarray) -> list[tuple[str, tuple[float, float, float, float]]]:
+    res = await _ocr(img)
     out = []
     for line in res.lines:
         rs = [wd.bounding_rect for wd in line.words]
@@ -115,6 +119,20 @@ def _lines(img_bgr: np.ndarray, scale: int) -> list[tuple[str, tuple[float, floa
         else:
             rows.append([text, box])
     return [(t, tuple(v / scale for v in b)) for t, b in rows]
+
+
+def read_words(img_bgr: np.ndarray, scale: int = 3) -> list[tuple[str, tuple[float, float, float, float]]]:
+    """Every word with its box (x, y, w, h) in the image ([] when OCR isn't available)."""
+    if not available() or img_bgr is None or img_bgr.size == 0:
+        return []
+    try:
+        res = asyncio.run(_ocr(_prep(img_bgr, scale)))
+    except Exception:
+        log.exception("OCR failed")
+        return []
+    return [(w.text, tuple(v / scale for v in (w.bounding_rect.x, w.bounding_rect.y,
+                                               w.bounding_rect.width, w.bounding_rect.height)))
+            for line in res.lines for w in line.words]
 
 
 def read_lines(img_bgr: np.ndarray, scale: int = 3) -> list[str]:

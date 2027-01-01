@@ -3,6 +3,8 @@
 Result: dist\\OW AutoEditor\\OW AutoEditor.exe. The .exe finds config.yaml, data\\, assets\\ and
 secrets\\ by looking in the folders above it, so it uses this project folder as its home.
 """
+import os
+import re
 import struct
 from pathlib import Path
 
@@ -41,6 +43,28 @@ def make_icon() -> None:
     ICON.write_bytes(header + entries + data)
 
 
+def hide_build_folder(folder: Path, root: str) -> int:
+    """Blank out the folder this was built in (it can hold a person's name) in every packed file;
+    numba's cache files keep full paths. Same length, so the files still work. Returns files changed."""
+    parts = re.split(r"[\\/]", root)
+    blank = [parts[0]] + [re.sub(r"\w", "x", p) for p in parts[1:]]
+    swaps = [(re.compile(re.escape(sep.join(parts).encode()), re.IGNORECASE), sep.join(blank).encode())
+             for sep in ("\\\\", "\\", "/")]
+    changed = 0
+    for p in folder.rglob("*"):
+        if not p.is_file():
+            continue
+        data = new = p.read_bytes()
+        for pattern, to in swaps:
+            new = pattern.sub(lambda _: to, new)
+        if new != data:
+            st = p.stat()
+            p.write_bytes(new)
+            os.utime(p, (st.st_atime, st.st_mtime))   # numba compares file times
+            changed += 1
+    return changed
+
+
 if __name__ == "__main__":
     import sys
 
@@ -71,3 +95,4 @@ if __name__ == "__main__":
         "--copy-metadata", "pymatting",
         "--copy-metadata", "rembg",
     ])
+    print("build folder hidden in", hide_build_folder(dist / "OW AutoEditor", str(ROOT)), "files")

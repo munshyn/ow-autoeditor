@@ -16,11 +16,11 @@ folders:
   full_matches: "videos/Full matches"     # long videos made from full matches (16:9)
   rejected: "data/rejected"                # after you press Reject (moves back on "Back to review")
 
-# HUD templates cut from your own recordings (1080p).
-# name_template = your BattleTag text as it appears in the kill feed.
-player_name: ""                   # your in-game name (used to tell your chat lines apart)
-name_template: "assets/name_template.png"
-name_template_2026: "assets/name_template_2026.png"   # the 2026 kill feed (coloured name boxes)
+# Your in-game name. Set it in the app: it finds your name in the kill feed of your recordings and
+# keeps a picture of it in data/name/2026.png. (data/name/2023.png: the 2022-25 kill feed, optional.)
+player_name: ""
+
+# HUD templates (1080p), the same for everyone.
 setup_template: "assets/setup_2026.png"   # "PREPARE TO ..." timer box: match setup, cut from the start
 respawn_template: "assets/respawn_2026.png"   # "RESPAWN IN" banner: killcam / respawn wait, not your own play
 grapple_template: "assets/grapple_ready.png"
@@ -73,7 +73,7 @@ titles:
   provider: "templates"
   model: "claude-opus-5-5"
   channel_style: >
-    Overwatch 2 highlights channel. Short, loud titles like Dafran's Shorts: 1-5 words,
+    Overwatch highlights channel. Short, loud titles like Dafran's Shorts: 1-5 words,
     "CLEAN 4K", "Widowmaker 3k", "1 man show on WIDOWMAKER", "ROLLED", "HOLY MOLY".
     A bit cocky, no clickbait lies about rank or events that did not happen.
 
@@ -82,7 +82,7 @@ youtube:
   token: "secrets/youtube_token.json"
   privacy: "public"              # public | unlisted | private
   category_id: "20"              # Gaming
-  default_tags: ["overwatch 2", "overwatch", "ow2", "shorts"]
+  default_tags: ["overwatch", "shorts"]
 
 server:
   host: "127.0.0.1"
