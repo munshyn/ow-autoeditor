@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OW AutoEditor: Overwatch recordings into Shorts</title>
+<meta name="description" content="A free Windows app that finds your kills in Overwatch recordings and cuts them into vertical Shorts and full-match videos, on your own PC.">
+<meta name="claude:search" content="Product website for OW AutoEditor, a free Windows app that finds kills in Overwatch recordings and edits them into Shorts and match videos. Orange poster design, wide in and tall out: a wide recording is taken apart and stacked into a vertical Short.">
+<link rel="canonical" href="https://munshyn.github.io/ow-autoeditor/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://munshyn.github.io/ow-autoeditor/">
+<meta property="og:title" content="You played it wide. Post it tall.">
+<meta property="og:description" content="OW AutoEditor finds your kills in Overwatch recordings and cuts the Shorts for you. Free, for Windows.">
+<meta property="og:image" content="https://munshyn.github.io/ow-autoeditor/assets/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f99e1a">
+<link rel="icon" href="assets/icon.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Darker+Grotesque:wght@900&family=DM+Sans:wght@400;600;700&display=swap">
+<style>
+:root{--go:#f99e1a;--ink:#17120a;--paper:#fff;--pale:#fff4e3;--g:clamp(16px,4vw,56px);--v:clamp(56px,8vw,120px)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--go);color:var(--ink);color-scheme:light;font:400 18px/1.55 "DM Sans",Arial,sans-serif;overflow-x:clip}
+img,video,canvas{display:block;max-width:100%}img{height:auto}
+h1,h2,h3,p,ul,ol,dl,dd{margin:0}
+h1,h2{font-family:"Darker Grotesque","Arial Black",sans-serif;font-weight:900;letter-spacing:-.035em}
+h2{font-size:clamp(42px,6vw,88px);line-height:.82;padding-bottom:.08em;text-wrap:balance}
+h3{font-size:18px;line-height:1.3;font-weight:700}
+a{color:inherit;text-underline-offset:4px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}.dark :focus-visible{outline-color:var(--go)}
+/* on big screens the page stops growing where the hero would no longer fit the height */
+header,section,footer{padding-inline:max(var(--g),(100vw - max(1330px,147svh))/2)}
+.src{padding-block:10px}
+section{padding-block:var(--v)}
+.dark{background:var(--ink);color:var(--pale)}.white{background:var(--paper)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;background:var(--ink);color:#fff;font-weight:700;font-size:17px;line-height:1.2;text-decoration:none;border:0}
+.btn:hover{background:#3d311d}.dark .btn{background:var(--go);color:var(--ink)}.dark .btn:hover{background:#ffb648}
+.text{min-height:44px;padding:0;background:none;border:0;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+header{display:flex;align-items:center;gap:24px;padding-block:12px;font-weight:600}
+.name{display:flex;align-items:center;gap:10px;margin-right:auto;font-weight:700}.name img{width:30px}
+
+/* hero: the headline is exactly as wide as the recording, the Short is as tall as the screen */
+.hero{--tall:clamp(270px,min(31vw,(100svh - 96px)*.5625),520px);padding-block:10px clamp(40px,5vw,72px);display:grid;grid-template-columns:minmax(0,1fr) var(--tall);grid-template-areas:"head tall" "wide tall" "ctl tall";grid-template-rows:auto auto 1fr;column-gap:clamp(20px,3.4vw,52px)}
+.head{grid-area:head;container-type:inline-size}
+h1{font-size:14.9cqi;line-height:.76;margin-left:-.02em;padding-bottom:.1em;white-space:nowrap}
+h1 span{display:block}
+.lead{display:flex;gap:16px 32px;align-items:center;justify-content:space-between;margin:10px 0 20px}
+.lead p{max-width:54ch;line-height:1.45}
+.go{display:flex;gap:8px 22px;align-items:center;flex:none}
+.wide,.tall{position:relative;border:3px solid var(--ink);background:var(--ink)}
+.wide{grid-area:wide}.tall{grid-area:tall;align-self:start}.ctl{grid-area:ctl}
+.wide canvas,.tall canvas{width:100%;height:auto}
+.mark{position:absolute;border:3px solid #fff;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--ink);transition:opacity .2s}
+.mark span{position:absolute;left:0;top:0;background:#fff;color:var(--ink);font-weight:700;font-size:15px;line-height:1;padding:5px 8px}
+.mark:first-child{z-index:1}.mark:first-child span{left:auto;right:0;top:auto;bottom:0}
+.mark.off{border:2px dashed #ffffffb0;box-shadow:none}.mark.off span{display:none}
+.slot{position:absolute;left:0;right:0;display:grid;place-items:center;color:var(--pale);font-weight:600;border:2px dashed #fff4e380;margin:6px;text-align:center}
+.slot.on{visibility:hidden}
+.ctl{padding-top:12px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.ctl button{min-height:44px;padding:0 15px;border:3px solid var(--ink);background:none;font-weight:700;font-size:16px;line-height:1}
+.ctl button:hover{background:#ffffff59}.ctl button[aria-pressed=true]{background:var(--paper)}
+.ctl .all{background:var(--ink);color:#fff;min-width:150px}.ctl .all:hover{background:#3d311d}
+.say{font-weight:600;font-size:16px;flex:1 1 230px;line-height:1.35}
+.fly{position:fixed;z-index:9;pointer-events:none;transform-origin:0 0;border:3px solid #fff}
+
+/* one match */
+.top{display:grid;grid-template-columns:1.25fr 1fr;gap:20px clamp(28px,5vw,80px);align-items:end}
+.match{margin-top:clamp(28px,4vw,56px);display:grid;grid-template-columns:1.7fr 1fr;gap:clamp(20px,4vw,60px);align-items:end}
+.match img{width:100%;aspect-ratio:16/9;border:3px solid var(--pale)}
+.when{font:900 clamp(72px,10vw,150px)/.7 "Darker Grotesque","Arial Black",sans-serif;letter-spacing:-.035em;color:var(--go);font-variant-numeric:tabular-nums;padding-bottom:.14em}
+.what{min-height:4.7em;max-width:34ch}
+.step{display:flex;gap:10px;margin-top:16px}
+.step button{min-height:48px;padding:0 18px;border:3px solid var(--pale);background:none;font-weight:700}.step button:hover{background:#fff4e326}
+.bars{margin-top:clamp(28px,4vw,52px);display:grid;gap:22px}
+.bars h3{display:flex;justify-content:space-between;gap:16px;margin-bottom:8px}.bars h3 span{font-weight:400;text-align:right}
+.bar{position:relative;height:60px;background:#3a3020;cursor:default}
+.bar i{position:absolute;top:0;bottom:0;background:var(--go)}
+.bar.rec{cursor:pointer;background:repeating-linear-gradient(135deg,#3a3020 0 6px,#211a0f 6px 12px)}
+.bar b{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--ink)}
+.bar b.now{z-index:1;width:13px;margin-left:-6px;top:-11px;bottom:-11px;background:#fff;border:4px solid var(--ink);outline:2px solid #fff}
+.bar .best{background:#fff}
+.facts{margin-top:clamp(44px,6vw,84px);display:grid;grid-template-columns:repeat(4,1fr);gap:28px clamp(20px,3vw,44px)}
+.facts p{margin-top:6px;font-size:17px}.facts h3{color:var(--go)}
+
+/* packaging */
+.thumbs{margin-top:clamp(28px,4vw,52px);display:grid;grid-template-columns:2fr 1fr;gap:14px}
+.thumbs img{width:100%;height:100%;aspect-ratio:16/9;object-fit:cover;border:3px solid var(--ink)}.thumbs img:first-child{grid-row:span 2}
+.word{margin-top:var(--v)}
+.word img{width:100%;margin-top:clamp(24px,3vw,44px);border:3px solid var(--ink)}
+
+/* setup */
+.setup{display:grid;grid-template-columns:1fr 1.12fr;gap:clamp(32px,5vw,80px);align-items:center}
+.setup img{width:100%;border:3px solid var(--ink);background:#1a1a1c}
+.setup ol{list-style:none;padding:0;margin-top:28px;counter-reset:n}
+.setup li{counter-increment:n;padding:14px 0 14px 52px;position:relative;border-top:3px solid var(--ink)}
+.setup li:before{content:counter(n);position:absolute;left:2px;top:7px;font:900 46px/.8 "Darker Grotesque","Arial Black",sans-serif}
+.small{font-size:16px}
+.notes{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:24px clamp(24px,4vw,60px)}
+
+/* hood */
+.pipe{list-style:none;padding:0;margin-top:clamp(28px,4vw,52px);display:grid;grid-template-columns:repeat(6,1fr);border-top:3px solid var(--go)}
+.pipe li{padding:16px 18px 0 0;font-size:16px;line-height:1.45}.pipe h3{color:var(--go);margin-bottom:6px;font-size:20px}
+.last{display:flex;flex-wrap:wrap;gap:24px 60px;justify-content:space-between;align-items:end;margin-top:clamp(32px,4vw,56px)}.last p{max-width:62ch}
+footer{background:var(--ink);color:#d8c9b1;padding-block:26px;font-size:15px;border-top:1px solid #fff4e333}
+
+dialog{padding:0;border:3px solid var(--go);background:var(--ink);color:var(--pale);width:min(1100px,94vw);max-width:none}
+dialog::backdrop{background:#17120ae0}
+dialog video{width:100%;aspect-ratio:16/9}
+dialog form{display:flex;justify-content:flex-end}dialog .text{padding:0 18px}
+
+@media(max-width:1100px){.lead{align-items:flex-start;flex-direction:column}.facts{grid-template-columns:1fr 1fr}.pipe{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:860px){.top,.match,.setup{grid-template-columns:1fr}.notes{grid-template-columns:1fr}.match{align-items:start}.what{min-height:3.2em;max-width:none}.match>div{display:grid;grid-template-columns:auto 1fr;gap:6px 20px;align-items:center}.step{grid-column:1/-1;margin-top:4px}.step button{flex:1}.when{padding-bottom:0}}
+@media(max-width:640px){body{font-size:16px}
+.hero{grid-template-columns:1fr;grid-template-areas:"head" "wide" "tall" "ctl";grid-template-rows:none}
+.tall{width:66%;margin:14px auto 0}.go{width:100%;flex-direction:column;align-items:stretch}.go .text{align-self:center}
+.mark span{font-size:12px;padding:3px 5px}.mark{border-width:2px}.ctl button{flex:1 1 28%;padding:0 6px}.say{flex-basis:100%;order:-1;text-align:center}
+.when{font-size:72px}.bar{height:48px}.bars h3{display:block}.bars h3 span{display:block;text-align:left}.facts{grid-template-columns:1fr}.pipe{grid-template-columns:1fr 1fr}.thumbs{grid-template-columns:1fr 1fr}.thumbs img:first-child{grid-column:span 2;grid-row:auto}
+.word img{width:100%}.last .btn{width:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="name"><img src="assets/icon.png" alt="">OW AutoEditor</div>
+  <a class="src" href="https://github.com/munshyn/ow-autoeditor">View source</a>
+</header>
+<main>
+<section class="hero" aria-label="Wide recording to vertical Short">
+  <div class="head">
+    <h1><span>You played it wide.</span><span>Post it tall.</span></h1>
+    <div class="lead"><p>OW AutoEditor finds your kills in Overwatch recordings and cuts the Shorts for you. Free, on your own PC.</p>
+    <div class="go"><a class="btn" href="https://github.com/munshyn/ow-autoeditor/releases/latest">Download for Windows</a><button class="text" id="tour">Watch the tour, 1:20</button></div></div>
+  </div>
+  <div class="wide"><canvas id="w" width="1280" height="720" role="img" aria-label="The wide recording, with the kill feed, gameplay and health areas outlined"></canvas><div id="marks"></div></div>
+  <div class="tall"><canvas id="t" width="540" height="960" role="img" aria-label="The vertical Short: kill feed on top, gameplay in the middle, health below"></canvas><div id="slots"></div></div>
+  <div class="ctl"><button class="all" id="all">Build the Short</button><span id="btns" style="display:contents"></span><button id="play">Pause</button><p class="say" id="say" aria-live="polite"></p></div>
+  <video id="v" src="assets/match.mp4" muted loop playsinline preload="auto" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" aria-hidden="true" tabindex="-1"></video>
+</section>
+
+<section class="dark">
+  <div class="top"><h2>It watched the match so you don’t have to</h2><p>One real Widowmaker match. The app read the kill feed, marked these 13 kills and decided what to keep. Step through them, or press the bar.</p></div>
+  <div class="match">
+    <img id="kimg" src="assets/kill-05.webp" width="1280" height="720" alt="">
+    <div aria-live="polite"><p class="when" id="when"></p><p class="what" id="what"></p><div class="step"><button id="prev">Previous</button><button id="next">Next kill</button></div></div>
+  </div>
+  <div class="bars">
+    <div><h3>Your recording, 9:37 <span>Striped parts get cut</span></h3><div class="bar rec" id="rec"></div></div>
+    <div><h3>The match video, 8:02 <span>Opens with the best streak</span></h3><div class="bar" id="vid" style="background:none"></div></div>
+    <div><h3>One of its Shorts, 0:14 <span>The same streak, to scale</span></h3><div class="bar" id="sho" style="background:none"></div></div>
+  </div>
+  <div class="facts">
+    <div><h3>Knows your hero</h3><p>It reads the weapon icon, so skins don’t confuse it. Each Short sticks to one hero.</p></div>
+    <div><h3>Picks count on Widowmaker</h3><p>Multi-kills make the Short on any hero. On Widowmaker, every kill does.</p></div>
+    <div><h3>Writes the chapters</h3><p>Match videos get YouTube chapters, and you can move any cut and render again.</p></div>
+    <div><h3>Stays out of your game</h3><p>Analysis pauses while Overwatch is running.</p></div>
+  </div>
+</section>
+
+<section class="white">
+  <div class="top"><h2>It does the packaging too</h2><p>Thumbnails start from a frame of your match, with a headline, your stats or a line from the chat. Titles like “CLEAN 4K” or “Widowmaker 3k” come from what happened. Templates are free, and you can use Claude instead.</p></div>
+  <div class="thumbs"><img src="assets/thumb-1.webp" width="800" height="450" alt="Thumbnail: Clean, 13 final blows" loading="lazy"><img src="assets/thumb-3.webp" width="800" height="450" alt="Thumbnail: Greatest comeback, 33/29" loading="lazy"><img src="assets/thumb-2.webp" width="800" height="450" alt="Thumbnail: 13-3 K-D with a chat line" loading="lazy"></div>
+  <div class="word"><div class="top"><h2>You get the last word</h2><p>Change the title, swap the thumbnail, move the cuts. Nothing uploads until you press the button.</p></div>
+  <img src="assets/ui-review.webp" width="1726" height="840" alt="The review screen: video player, title, thumbnail choices, cuts and the Upload to YouTube button" loading="lazy"></div>
+</section>
+
+<section class="setup">
+  <div><h2>Type your name. It finds you.</h2>
+  <ol><li>Unzip it and run OW AutoEditor.exe. Nothing to install.</li><li>Choose the folder your recordings go to.</li><li>Type your in-game name. The app looks for it in your recordings and shows you the line it found.</li><li>Press Analyse my recordings, tick the clips you like, then Make Shorts.</li></ol></div>
+  <img src="assets/ui-setup.webp" width="1148" height="878" alt="The setup window asking Is this you?, with a line of the kill feed showing the name it found" loading="lazy">
+  <div class="notes small">
+    <div><h3>What you need</h3><p>Windows 10 or 11, and recordings that show the 2026 kill feed.</p></div>
+    <div><h3>If Windows warns you</h3><p>The app isn’t code-signed, so Windows may stop it the first time. Choose More info, then Run anyway.</p></div>
+    <div><h3>Uploading to YouTube</h3><p>Optional. It uses your own free Google project, and <a href="https://github.com/munshyn/ow-autoeditor#connect-youtube-optional">the guide</a> takes you through it.</p></div>
+  </div>
+</section>
+
+<section class="dark">
+  <h2>Under the hood</h2>
+  <ol class="pipe">
+    <li><h3>Watch</h3>New recordings are queued once the file has stopped growing.</li>
+    <li><h3>Analyse</h3>OpenCV template matching reads about 10 frames a second.</li>
+    <li><h3>Score</h3>Kills close together become a highlight.</li>
+    <li><h3>Plan</h3>Highlights are packed into Shorts of up to 30 seconds.</li>
+    <li><h3>Render</h3>ffmpeg builds the video, on the graphics card when it can.</li>
+    <li><h3>Review</h3>You approve it, then it goes to YouTube.</li>
+  </ol>
+  <div class="last"><p>Python, FastAPI and SQLite behind a plain JavaScript interface in a native window. The vision is rule-based, so there is no model to train, and the planning logic is kept apart from files and the database. 304 automated tests. Open source under the MIT license.</p><div class="go"><a class="btn" href="https://github.com/munshyn/ow-autoeditor/releases/latest">Download for Windows</a><a class="text" style="display:inline-flex;align-items:center" href="https://github.com/munshyn/ow-autoeditor">View source on GitHub</a></div></div>
+</section>
+</main>
+<footer>Not affiliated with or endorsed by Blizzard Entertainment. Overwatch is a trademark of Blizzard Entertainment, Inc. Footage is the developer’s own gameplay.</footer>
+<dialog id="film" aria-label="Tour of OW AutoEditor"><video src="assets/tour.mp4" poster="assets/tour-poster.jpg" controls playsinline preload="none"></video><form method="dialog"><button class="text">Close</button></form></dialog>
+<script>
+{
+const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+/* crops from owae/renderer.py, in 1920x1080 and 1080x1920 pixels */
+const P=[{n:'Feed',s:[1300,30,610,235],d:[0,0,1080,416],slot:[0,416]},{n:'Gameplay',s:[465,15,990,1030],d:[0,416,1080,1124],slot:[416,1124]},{n:'Health',s:[40,860,390,160],d:[150,1570,780,320],slot:[1540,380]}];
+const v=$('v'),W=$('w').getContext('2d'),T=$('t').getContext('2d'),on=[false,false,false],say=$('say'),S=2/3;
+const tiny=document.createElement('canvas');tiny.width=27;tiny.height=10;const Y=tiny.getContext('2d');
+const poster=new Image;poster.onload=()=>paint();poster.src='assets/match-poster.jpg';
+$('marks').innerHTML=P.map(p=>`<div class="mark" style="left:${p.s[0]/19.2}%;top:${p.s[1]/10.8}%;width:${p.s[2]/19.2}%;height:${p.s[3]/10.8}%"><span>${p.n}</span></div>`).join('');
+$('slots').innerHTML=P.map(p=>`<div class="slot" style="top:${p.slot[0]/19.2}%;height:calc(${p.slot[1]/19.2}% - 12px)">${p.n}</div>`).join('');
+$('btns').innerHTML=P.map(p=>`<button aria-pressed="false">${p.n}</button>`).join('');
+const B=[...$('btns').children],K=[...$('marks').children],L=[...$('slots').children];
+const src=()=>v.readyState>=2?v:poster.complete&&poster.naturalWidth?poster:null;
+function crop(c,a,d){c.drawImage(src(),a[0]*S,a[1]*S,a[2]*S,a[3]*S,...d)}
+function paint(){if(!src())return;W.drawImage(src(),0,0,1280,720);T.fillStyle='#17120a';T.fillRect(0,0,540,960);
+  P.forEach((p,i)=>{if(!on[i])return;
+    if(i==2){Y.drawImage(src(),318*S,740*S,966*S,340*S,0,0,27,10);T.imageSmoothingQuality='high';T.drawImage(tiny,0,770,540,190);T.fillStyle='#0008';T.fillRect(0,770,540,190)}
+    crop(T,p.s,p.d.map(x=>x/2))})}
+function loop(){paint();if(!v.paused)requestAnimationFrame(loop)}
+v.onplay=()=>{$('play').textContent='Pause';loop()};v.onpause=()=>$('play').textContent='Play';v.onseeked=v.onloadeddata=paint;
+function text(){const n=on.filter(Boolean).length;say.textContent=n==3?'That’s the Short. The app renders it at 1080×1920 with ffmpeg.':n?`${n} of 3 pieces in place.`:'Three pieces of a real recording. Press one to move it, or build the whole Short.';$('all').textContent=n==3?'Start over':'Build the Short'}
+function set(i,x){on[i]=x;B[i].setAttribute('aria-pressed',x);K[i].classList.toggle('off',x);L[i].classList.toggle('on',x);paint();text()}
+function move(i){if(on[i])return set(i,false);if(calm||!src())return set(i,true);
+  const a=K[i].getBoundingClientRect(),t=$('t').getBoundingClientRect(),d=P[i].d,k=t.width/1080,c=document.createElement('canvas');
+  c.className='fly';c.width=P[i].s[2]*S;c.height=P[i].s[3]*S;crop(c.getContext('2d'),P[i].s,[0,0,c.width,c.height]);
+  c.style.cssText=`left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px;max-width:none`;document.body.append(c);
+  const end=()=>{if(c.isConnected){c.remove();set(i,true)}};
+  c.animate([{transform:'none'},{transform:`translate(${t.left+d[0]*k-a.left}px,${t.top+d[1]*k-a.top}px) scale(${d[2]*k/a.width},${d[3]*k/a.height})`}],{duration:450,easing:'cubic-bezier(.22,1,.36,1)'}).onfinish=end;setTimeout(end,600)}
+B.forEach((b,i)=>b.onclick=()=>move(i));
+$('all').onclick=()=>{if(on.every(Boolean))return[0,1,2].forEach(i=>set(i,false));[0,1,2].filter(i=>!on[i]).forEach((i,j)=>setTimeout(()=>on[i]||move(i),j*150))};
+$('play').onclick=()=>v.paused?v.play().catch(()=>{}):v.pause();
+text();
+if(calm){$('play').textContent='Play';[0,1,2].forEach(i=>set(i,true))}
+else{v.play().catch(()=>$('play').textContent='Play');
+  /* build it once, the first time the phone is on screen */
+  let touched=false;$('btns').parentElement.addEventListener('click',()=>touched=true,{once:true,capture:true});
+  const io=new IntersectionObserver(e=>{if(!e[0].isIntersecting)return;io.disconnect();setTimeout(()=>touched||on.some(Boolean)||$('all').click(),1100)},{threshold:.45});io.observe($('t'))}
+
+/* one real match, in seconds: what the app found and kept */
+const D=577.93,KILLS=[77,84.7,150.5,176.51,228.41,233.51,237.71,297.91,327.11,335.81,435.01,476.31,536.62],KEPT=[[15.7,50.9],[69,249],[277.3,304.2],[324.4,548.5]],BEST=[224.41,240.71],SHORT=14.8;
+const pc=x=>x/D*100+'%',span=(a,b,c='')=>`<i class="${c}" style="left:${pc(a)};width:${pc(b-a)}"></i>`;
+$('rec').innerHTML=KEPT.map(k=>span(...k)).join('')+span(...BEST,'best')+KILLS.map(k=>`<b style="left:${pc(k)}"></b>`).join('');
+const intro=BEST[1]-BEST[0];$('vid').innerHTML=span(0,intro,'best')+span(intro,482);$('sho').innerHTML=span(0,SHORT,'best');
+let at=4;const ticks=[...$('rec').querySelectorAll('b')],mmss=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+function show(i){at=(i+KILLS.length)%KILLS.length;const best=at>3&&at<7,f=n=>`assets/kill-${String(n+1).padStart(2,'0')}.webp`;
+  $('kimg').src=f(at);$('kimg').alt=`The recording at ${mmss(KILLS[at])}, kill ${at+1}`;$('when').textContent=mmss(KILLS[at]);
+  $('what').textContent=`Kill ${at+1} of 13. `+(best?'One of 3 kills in 9 seconds: this streak opens the match video and has its own Short.':'Kept in the match video.');
+  ticks.forEach((t,j)=>t.classList.toggle('now',j==at));new Image().src=f((at+1)%13)}
+$('prev').onclick=()=>show(at-1);$('next').onclick=()=>show(at+1);
+$('rec').onclick=e=>{const r=$('rec').getBoundingClientRect(),t=(e.clientX-r.left)/r.width*D;show(KILLS.reduce((b,k,i)=>Math.abs(k-t)<Math.abs(KILLS[b]-t)?i:b,0))};
+show(4);
+
+const film=$('film'),fv=film.querySelector('video');
+$('tour').onclick=()=>{film.showModal();fv.play().catch(()=>{})};film.onclose=()=>fv.pause();film.onclick=e=>{if(e.target==film)film.close()};
+}
+</script>
+</body>
+</html>
