@@ -258,7 +258,8 @@ class Pipeline:
                     progress=lambda p: self._stage(path, "analyzing", p),
                     name_tpl_2026_path=name_picture(cfg, "2026"),
                     respawn_tpl_path=cfg.path(cfg["respawn_template"]) if cfg.get("respawn_template") else None,
-                    setup_tpl_path=cfg.path(cfg["setup_template"]) if cfg.get("setup_template") else None)
+                    setup_tpl_path=cfg.path(cfg["setup_template"]) if cfg.get("setup_template") else None,
+                    replay_tpl_path=cfg.path(cfg["replay_template"]) if cfg.get("replay_template") else None)
         hero = self._set_portrait(sid, [p for _, p in a.portraits])
         old = src.get("events") or {}
         if old.get("hero_manual"):   # a hero you picked yourself survives re-analysis

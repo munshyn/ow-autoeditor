@@ -23,6 +23,7 @@ player_name: ""
 # HUD templates (1080p), the same for everyone.
 setup_template: "assets/setup_2026.png"   # "PREPARE TO ..." timer box: match setup, cut from the start
 respawn_template: "assets/respawn_2026.png"   # "RESPAWN IN" banner: killcam / respawn wait, not your own play
+replay_template: "assets/potg_2026.png"   # "PLAY OF THE GAME" banner: a replay, its kills aren't counted again
 grapple_template: "assets/grapple_ready.png"
 
 analysis:

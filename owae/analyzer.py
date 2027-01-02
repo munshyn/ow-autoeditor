@@ -47,6 +47,7 @@ class Analysis:
     feed: str | None = None        # which kill-feed layout matched ("2023" / "2026"), for debugging
     hud: list[list[float]] = field(default_factory=list)        # [start, end] stretches with the HUD on screen
     setup_seen: list[float] = field(default_factory=list)       # times the "PREPARE TO ..." box showed (first minutes)
+    replays: list[list[float]] = field(default_factory=list)    # [start, end] of Play of the Game replays: no kills, deaths or hero from them (hud keeps them: the scene stays in the match video)
     portraits: list = field(default_factory=list, repr=False)   # (time, ability-bar crop) for hero detection (not saved)
     chat_crops: list = field(default_factory=list, repr=False)  # (time, chat-box crop) to read with OCR (not saved)
 
@@ -238,6 +239,42 @@ def respawn_banner(frame: np.ndarray, tpl: np.ndarray) -> bool:
     return float(cv2.matchTemplate(_orange_mask(frame[y0:y1, x0:x1]), tpl, cv2.TM_CCOEFF_NORMED).max()) >= RESPAWN_MATCH
 
 
+REPLAY_AREA = (22, 80, 105, 315)       # y0, y1, x0, x1: "OF THE GAME" in the "PLAY OF THE GAME <HERO>" banner, top left
+REPLAY_MATCH = 0.6                     # banner frames score 0.8-1.0, everything else under 0.44
+REPLAY_GAP_S = 6.0                     # the banner goes away for a moment when the replay jumps to the next play
+REPLAY_PAD_S = 1.0                     # the banner fades in and out
+
+
+def _white_mask(img: np.ndarray) -> np.ndarray:
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    return ((hsv[..., 1] < 60) & (hsv[..., 2] > 190)).astype(np.float32)
+
+
+def load_replay_template(path: str | Path) -> np.ndarray:
+    img = images.read(path)
+    if img is None:
+        raise FileNotFoundError(f"template missing: {path}")
+    return _white_mask(img)
+
+
+def replay_banner(frame: np.ndarray, tpl: np.ndarray) -> bool:
+    """Is "PLAY OF THE GAME" showing? Then this is a replay: its kills were counted when they happened,
+    or they are someone else's. ("PLAY" isn't checked: Discord's overlay often covers it.)"""
+    y0, y1, x0, x1 = REPLAY_AREA
+    return float(cv2.matchTemplate(_white_mask(frame[y0:y1, x0:x1]), tpl, cv2.TM_CCOEFF_NORMED).max()) >= REPLAY_MATCH
+
+
+def replay_stretches(seen: list[float]) -> list[list[float]]:
+    """Times the banner was seen -> [start, end] of each replay."""
+    out: list[list[float]] = []
+    for t in sorted(seen):
+        if out and t - out[-1][1] <= REPLAY_GAP_S:
+            out[-1][1] = t
+        else:
+            out.append([t, t])
+    return [[round(max(a - REPLAY_PAD_S, 0.0), 2), round(b + REPLAY_PAD_S, 2)] for a, b in out]
+
+
 SETUP_AREA = (20, 80, 700, 1220)   # y0, y1, x0, x1: the "PREPARE TO ATTACK 0:37" box, top centre
 SETUP_MATCH = 0.7                   # "PREPARE TO" words score 0.98-1.0; other text in the box (ESCORT THE PAYLOAD) 0.42-0.47
 SETUP_DIGIT_PX = 40                 # orange countdown pixels: real boxes 74-200 ("5.9" is the smallest)
@@ -351,10 +388,13 @@ def analyze(
     name_tpl_2026_path: str | Path | None = None,
     respawn_tpl_path: str | Path | None = None,
     setup_tpl_path: str | Path | None = None,
+    replay_tpl_path: str | Path | None = None,
 ) -> Analysis:
     respawn_tpl = load_mask_template(respawn_tpl_path) if respawn_tpl_path else None
     setup_tpl = load_setup_template(setup_tpl_path) if setup_tpl_path else None
     setup_seen: list[float] = []
+    replay_tpl = load_replay_template(replay_tpl_path) if replay_tpl_path else None
+    replay_seen: list[float] = []
     if not name_tpl_path and not name_tpl_2026_path:
         raise FileNotFoundError("The app doesn't know your in-game name yet. Add it in Settings, Your name")
     grapple_tpl = images.read(grapple_tpl_path, grey=True)
@@ -373,7 +413,7 @@ def analyze(
     step = max(1, round(fps / samples_per_second))
 
     samples: list[tuple[float, float]] = []   # t, grapple-icon whiteness
-    widow_hits = 0
+    widow_t: list[float] = []                 # times the grapple icon was up and ready
     kills_t: list[float] = []
     deaths_t: list[float] = []
     portraits: list[tuple[float, np.ndarray]] = []
@@ -419,7 +459,7 @@ def analyze(
                                   GRAPPLE_CORE[2] + gdx:GRAPPLE_CORE[3] + gdx], cv2.COLOR_BGR2HSV)
             white = float(((core[..., 1] < 50) & (core[..., 2] > 190)).mean())
             if white > 0.25 and best > 0.75:
-                widow_hits += 1
+                widow_t.append(t)
             samples.append((t, white))
             n = len(samples)
             if (n - 1) % chat_every == 0:
@@ -436,6 +476,8 @@ def analyze(
                     portraits.append((t, bar))
                 if (n - 1) % hud_every == 0 and setup_tpl is not None and t <= SETUP_LIMIT_S and setup_box(f, setup_tpl):
                     setup_seen.append(round(t, 2))
+                if (n - 1) % hud_every == 0 and replay_tpl is not None and replay_banner(f, replay_tpl):
+                    replay_seen.append(t)
                 if (n - 1) % hud_every == 0 and hud_present(bar) and not (
                         respawn_tpl is not None and respawn_banner(f, respawn_tpl)):
                     hud_t.append(t)
@@ -444,6 +486,18 @@ def analyze(
     cap.release()
     i = seen[0]
 
+    replays = replay_stretches(replay_seen)
+
+    def live(t: float) -> bool:
+        return not any(a <= t <= b for a, b in replays)
+
+    if replays and any(live(t) for t in hud_t):   # a clip of only the replay was saved on purpose: count it all
+        kills_t, deaths_t, widow_t = ([t for t in ts if live(t)] for ts in (kills_t, deaths_t, widow_t))
+        samples = [s for s in samples if live(s[0])]
+        portraits = [p for p in portraits if live(p[0])]
+    else:
+        replays = []
+
     deaths: list[float] = []
     for d in sorted(deaths_t):
         if not deaths or d - deaths[-1] >= MIN_DEATH_GAP_S:
@@ -451,12 +505,12 @@ def analyze(
     best = max(feeds, key=lambda fd: fd["hits"])
     res = Analysis(duration=i / fps, fps=fps, kills=[round(k, 2) for k in sorted(kills_t)], deaths=deaths,
                    feed=best["layout"].name if best["hits"] else None, hud=_stretches(hud_t, hud_every / samples_per_second),
-                   portraits=portraits, chat_crops=chat_crops, setup_seen=setup_seen)
+                   portraits=portraits, chat_crops=chat_crops, setup_seen=setup_seen, replays=replays)
     if not samples:
         return res
 
     # --- Widowmaker grapple
-    res.is_widow = widow_hits >= 5
+    res.is_widow = len(widow_t) >= 5
     if res.is_widow:
         need = int(2 * samples_per_second)       # not-white for 2s
         ready_run, k = 0, 0

@@ -248,3 +248,72 @@ def test_setup_end_ignores_a_box_after_play_started():
     # round 1's box was missed; the next box (round 2) comes after kills: never cut a played round
     assert setup_end([200.0, 202.0, 204.0], play_from=95.0) is None
     assert setup_end([20.0, 22.0], play_from=95.0) == 22.5
+
+
+# --- Play of the Game replay: kills already made (or someone else's), shown again --------
+from owae.analyzer import load_replay_template, replay_banner, replay_stretches  # noqa: E402
+
+POTG = ROOT / "assets" / "potg_2026.png"
+
+
+def _in_replay(frame):
+    """The frame with a real "OF THE GAME BASTION" banner where the game draws it."""
+    out, b = frame.copy(), cv2.imread(str(F / "potg_banner_2026.png"))
+    out[22:22 + b.shape[0], 117:117 + b.shape[1]] = b
+    return out
+
+
+def _frames_video(path, frames):
+    w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 10, (1920, 1080))
+    for f in frames:
+        w.write(f)
+    w.release()
+
+
+def test_replay_banner_is_seen():
+    tpl = load_replay_template(POTG)
+    assert replay_banner(_in_replay(cv2.imread(str(F / "feed2026_99.jpg"))), tpl)
+
+
+def test_no_replay_banner_in_play_or_killcam():
+    tpl = load_replay_template(POTG)
+    for p in F.glob("*.jpg"):
+        f = cv2.imread(str(p))
+        if f.shape[:2] == (1080, 1920):
+            assert not replay_banner(f, tpl), p.name
+    assert not replay_banner(np.full((1080, 1920, 3), 255, np.uint8), tpl)
+    assert not replay_banner(np.zeros((1080, 1920, 3), np.uint8), tpl)
+
+
+def test_replay_stretches_join_over_a_cut_between_plays():
+    """The banner goes away for a moment when the replay jumps to the next play."""
+    assert replay_stretches([100, 100.5, 101, 105.5, 106]) == [[99.0, 107.0]]
+    assert replay_stretches([100, 300]) == [[99.0, 101.0], [299.0, 301.0]]
+    assert replay_stretches([0.5]) == [[0.0, 1.5]]
+    assert replay_stretches([]) == []
+
+
+def test_kills_in_the_replay_are_not_counted(tmp_path):
+    play, kill = cv2.imread(str(F / "feed2026_200.jpg")), cv2.imread(str(F / "feed2026_99.jpg"))
+    play = play.copy()
+    play[70:560, 1450:1910] = 40       # play with an empty kill feed
+    replay = _in_replay(kill)
+    p = tmp_path / "v.mp4"
+    _frames_video(p, [play] * 50 + [kill] * 20 + [play] * 100 + [replay] * 50)   # kill at 5 s, replay from 17 s
+    before = analyze(p, None, TPL, name_tpl_2026_path=NAME26, samples_per_second=10)
+    after = analyze(p, None, TPL, name_tpl_2026_path=NAME26, samples_per_second=10, replay_tpl_path=POTG)
+    real = [k for k in before.kills if k < 10]
+    assert real and any(k >= 17 for k in before.kills)      # without the check they count twice
+    assert after.kills == real
+    assert after.hud == before.hud and after.hud[-1][1] > 20   # the scene itself stays in the match video
+    assert after.portraits and all(t < 17 for t, _ in after.portraits)
+
+
+def test_a_clip_of_only_the_replay_keeps_its_kills(tmp_path):
+    """Saved on purpose with the replay as its only play: still a clip worth making."""
+    kill = cv2.imread(str(F / "feed2026_99.jpg"))
+    empty = kill.copy()
+    empty[70:560, 1450:1910] = 40
+    p = tmp_path / "v.mp4"
+    _frames_video(p, [_in_replay(empty)] * 20 + [_in_replay(kill)] * 30)
+    assert analyze(p, None, TPL, name_tpl_2026_path=NAME26, samples_per_second=10, replay_tpl_path=POTG).kills
