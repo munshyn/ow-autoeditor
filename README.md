@@ -10,7 +10,7 @@ It reads the game's HUD to find your kills, cuts them into vertical Shorts, writ
 makes the thumbnails and uploads to YouTube. Everything runs on your own PC.
 
 [![Download](https://img.shields.io/badge/Download-Windows%20.exe-2ea44f?style=for-the-badge&logo=windows)](../../releases/latest)
-[![Website](https://img.shields.io/badge/Website-See%20it%20work-f99e1a?style=for-the-badge)](https://munshyn.github.io/ow-autoeditor/)
+[![Website](https://img.shields.io/badge/Website-See%20it%20work-f99e1a?style=for-the-badge)](https://owae.munshyn.com/)
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white)
